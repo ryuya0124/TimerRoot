@@ -24,6 +24,7 @@ struct kbuild
     unsigned long long init_user_ns;
     unsigned long long init_ucounts;
     unsigned long long init_groups;
+    unsigned long long kptr_restrict;
     unsigned long long off_task_cred;
     unsigned long long cred_req;
     unsigned long long cred_alloc;
@@ -99,6 +100,7 @@ static void kbuild_dump(const struct kbuild *b, FILE *out)
     fprintf(out, "INIT_USER_NS       %#llx\n", b->init_user_ns);
     fprintf(out, "INIT_UCOUNTS       %#llx\n", b->init_ucounts);
     fprintf(out, "INIT_GROUPS        %#llx\n", b->init_groups);
+    fprintf(out, "KPTR_RESTRICT      %#llx\n", b->kptr_restrict);
     fprintf(out, "OFF_TASK_CRED      %#llx\n", b->off_task_cred);
     fprintf(out, "CRED_REQ/ALLOC     %#llx/%#llx\n", b->cred_req, b->cred_alloc);
     fprintf(out, "TIMER_ALLOC        %#llx\n", b->timer_alloc);
