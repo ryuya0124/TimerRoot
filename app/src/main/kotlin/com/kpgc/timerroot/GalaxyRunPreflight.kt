@@ -12,6 +12,11 @@ object GalaxyRunPreflight {
         val selectedManager = AutoRoot.s948qManager(context)
         service.setManagerPackage(selectedManager)
         val samsung = service.isSamsungMode
+        if (galaxy) {
+            return Result(false,
+                "BZK6 root execution is paused: the previous fake-credential run caused a Samsung KDP kernel panic after the child was woken.",
+                samsung)
+        }
         if (galaxy && !samsung) {
             return Result(false, "This Galaxy profile requires Samsung mode", samsung)
         }

@@ -128,6 +128,7 @@ public class MainActivity extends ComponentActivity {
     private boolean binding;
     private boolean rootOpen;
     private final AtomicBoolean rootRunInProgress = new AtomicBoolean();
+    private final AtomicBoolean prepareInProgress = new AtomicBoolean();
     private volatile String rootRunStage = "";
     private boolean downloading;
     private boolean autoRefreshRunning;
@@ -461,7 +462,8 @@ public class MainActivity extends ComponentActivity {
             (code, grantResult) -> {
                 boolean granted = grantResult == PackageManager.PERMISSION_GRANTED;
                 addLog("Shizuku permission " + (granted ? "granted" : "denied"));
-                toast(granted ? "Shizuku access granted" : "Shizuku access denied");
+                toast(GalaxyHomeUi.shizukuToast(this, granted
+                        ? "Shizuku access granted" : "Shizuku access denied"));
                 if (granted) {
                     bindIfReady();
                 } else {
@@ -469,7 +471,8 @@ public class MainActivity extends ComponentActivity {
                     // run; say so now instead of leaving it to a timeout.
                     if (pendingServiceAction != null) {
                         pendingServiceAction = null;
-                        toast("Shizuku access is required for that");
+                        toast(GalaxyHomeUi.shizukuToast(this,
+                                "Shizuku access is required for that"));
                     }
                 }
             };
@@ -2293,14 +2296,14 @@ public class MainActivity extends ComponentActivity {
                 statusSubtitle.getText().toString(),
                 logText == null ? "" : logText.getText().toString(),
                 effectiveSamsungMode(), bound && safePing(),
-                profile != null && profile.matchesKernel, false,
+                profile != null && profile.matchesKernel, galaxy,
                 AutoRoot.isEnabled(this), galaxy, AutoRoot.s948qManager(this),
                 managerSummary(GalaxyBackendPolicy.inspect(this,
                         GalaxyBackendPolicy.NEXT)),
                 managerSummary(GalaxyBackendPolicy.inspect(this,
                         GalaxyBackendPolicy.OFFICIAL)),
                 AutoRoot.susfsEnabled(this), susfsChecked, susfsActive,
-                rootRunInProgress.get(), rootRunStage,
+                rootRunInProgress.get(), prepareInProgress.get(), rootRunStage,
                 runStatus.getPhase().name(), runStatus.getReason());
     }
 
@@ -2388,22 +2391,23 @@ public class MainActivity extends ComponentActivity {
      */
     private void showShizuku() {
         if (shizukuStarting) {
-            toast("Starting Shizuku...");
+            toast(GalaxyHomeUi.shizukuToast(this, "Starting Shizuku..."));
             return;
         }
         addLog(shizukuState());
         if (safePing()) {
             if (safePermission() != 0) {
                 requestShizukuPermission();
-                toast("Grant Shizuku access, then press again");
+                toast(GalaxyHomeUi.shizukuToast(this,
+                        "Grant Shizuku access, then press again"));
                 return;
             }
             if (service == null && !bound && !binding) {
                 bindService();
-                toast("Connecting to Shizuku...");
+                toast(GalaxyHomeUi.shizukuToast(this, "Connecting to Shizuku..."));
                 return;
             }
-            toast("Shizuku is connected");
+            toast(GalaxyHomeUi.shizukuToast(this, "Shizuku is connected"));
             return;
         }
         startShizukuThenConnect();
@@ -2430,7 +2434,7 @@ public class MainActivity extends ComponentActivity {
     private void startShizukuThenConnect() {
         if (!ShizukuStarter.installed(this)) {
             addLog("Shizuku is not installed");
-            toast("Install Shizuku first");
+            toast(GalaxyHomeUi.shizukuToast(this, "Install Shizuku first"));
             new MaterialAlertDialogBuilder(this)
                     .setTitle("Shizuku is not installed")
                     .setMessage("Galaxy TimerRoot runs the exploit through Shizuku, and"
@@ -2446,7 +2450,7 @@ public class MainActivity extends ComponentActivity {
         shizukuStarting = true;
         askPermissionOnBind = true;
         binderKicked = false;
-        toast("Starting Shizuku...");
+        toast(GalaxyHomeUi.shizukuToast(this, "Starting Shizuku..."));
         addLog("Shizuku is not running - trying to start it");
         new Thread(() -> {
             ShizukuStarter.Result result = ShizukuStarter.start(this);
@@ -2464,7 +2468,7 @@ public class MainActivity extends ComponentActivity {
             ui.post(() -> {
                 shizukuStarting = false;
                 if (up) {
-                    toast("Shizuku started");
+                    toast(GalaxyHomeUi.shizukuToast(this, "Shizuku started"));
                     refreshDetails();
                     if (askPermissionOnBind && safePermission() != 0) {
                         askPermissionOnBind = false;
@@ -2482,12 +2486,14 @@ public class MainActivity extends ComponentActivity {
                      */
                     addLog("shizuku_server is running but its binder has not"
                             + " been delivered");
-                    toast("Finishing the Shizuku connection...");
+                    toast(GalaxyHomeUi.shizukuToast(this,
+                            "Finishing the Shizuku connection..."));
                     kickBinder();
                     return;
                 }
                 askPermissionOnBind = false;
-                toast(result.started ? "Shizuku did not answer" : result.detail);
+                toast(GalaxyHomeUi.shizukuToast(this,
+                        result.started ? "Shizuku did not answer" : "Could not bind Shizuku"));
                 failShizuku(result);
             });
         }, "shizuku-start").start();
@@ -2512,7 +2518,8 @@ public class MainActivity extends ComponentActivity {
             return;
         }
         binderKicked = true;
-        toast("Finishing the Shizuku connection...");
+        toast(GalaxyHomeUi.shizukuToast(this,
+                "Finishing the Shizuku connection..."));
         addLog("shizuku_server is up but its binder was not pushed; bringing a"
                 + " second process to the front so the server pushes to it");
         try {
@@ -2654,7 +2661,7 @@ public class MainActivity extends ComponentActivity {
                 .setMessage(message.toString())
                 .setPositiveButton("Open Shizuku", (d, w) -> {
                     if (!ShizukuStarter.openManager(this)) {
-                        toast("Shizuku is not installed");
+                        toast(GalaxyHomeUi.shizukuToast(this, "Shizuku is not installed"));
                     }
                 })
                 .setNegativeButton("Close", null)
@@ -2662,6 +2669,10 @@ public class MainActivity extends ComponentActivity {
     }
 
     private void prepare() {
+        if (rootRunInProgress.get()) {
+            toast(GalaxyHomeUi.rootRunningLabel(this));
+            return;
+        }
         if (!safePing()) {
             pendingServiceAction = this::prepare;
             startShizukuThenConnect();
@@ -2670,29 +2681,36 @@ public class MainActivity extends ComponentActivity {
         if (safePermission() != 0) {
             pendingServiceAction = this::prepare;
             requestShizukuPermission();
-            toast("Grant Shizuku access, then press Prepare again");
+            toast(GalaxyHomeUi.shizukuPermissionLabel(this));
             return;
         }
         if (service == null) {
             pendingServiceAction = this::prepare;
             bindService();
-            toast("Connecting to Shizuku...");
+            toast(GalaxyHomeUi.shizukuConnectingLabel(this));
             return;
         }
-        toast("Preparing...");
+        if (!prepareInProgress.compareAndSet(false, true)) return;
+        toast(GalaxyHomeUi.preparingLabel(this));
+        publishGalaxyUi();
         new Thread(() -> {
             try {
                 applySamsungModeToService();
                 final String result = GalaxyRootWorkflow.prepareManual(this, service,
                         this::addLog);
                 ui.post(() -> {
-                    toast(result);
+                    toast(result.startsWith("installed")
+                            ? GalaxyHomeUi.preparedLabel(this)
+                            : GalaxyHomeUi.prepareFailedLabel(this));
                     refreshDetails();
                     loadBackups();
                 });
             } catch (Throwable t) {
                 addLog("prepare failed: " + t);
-                ui.post(() -> toast("prepare failed: " + t));
+                ui.post(() -> toast(GalaxyHomeUi.prepareFailedLabel(this)));
+            } finally {
+                prepareInProgress.set(false);
+                ui.post(this::publishGalaxyUi);
             }
         }).start();
     }
@@ -2752,13 +2770,14 @@ public class MainActivity extends ComponentActivity {
         if (safePermission() != 0) {
             pendingServiceAction = this::downloadTimer;
             requestShizukuPermission();
-            toast("Grant Shizuku access, then press Download again");
+            toast(GalaxyHomeUi.shizukuToast(this,
+                    "Grant Shizuku access, then press Download again"));
             return;
         }
         if (service == null) {
             pendingServiceAction = this::downloadTimer;
             bindService();
-            toast("Connecting to Shizuku...");
+            toast(GalaxyHomeUi.shizukuToast(this, "Connecting to Shizuku..."));
             return;
         }
 
@@ -3193,6 +3212,14 @@ public class MainActivity extends ComponentActivity {
     }
 
     private void confirmRoot() {
+        if (AutoRoot.isS948QBzk6()) {
+            toast(GalaxyHomeUi.rootPausedLabel(this));
+            return;
+        }
+        if (prepareInProgress.get()) {
+            toast(GalaxyHomeUi.preparingLabel(this));
+            return;
+        }
         if (rootRunInProgress.get()
                 || GalaxyRunState.safeStatus(this).getPhase() != GalaxyRunState.Phase.READY) {
             toast(GalaxyHomeUi.rootRetryLabel(this));
@@ -3207,6 +3234,14 @@ public class MainActivity extends ComponentActivity {
     }
 
     private void runRoot() {
+        if (AutoRoot.isS948QBzk6()) {
+            toast(GalaxyHomeUi.rootPausedLabel(this));
+            return;
+        }
+        if (prepareInProgress.get()) {
+            toast(GalaxyHomeUi.preparingLabel(this));
+            return;
+        }
         if (service == null) {
             /*
              * The dialog was opened with no service bound. Queue the run behind
@@ -3783,7 +3818,8 @@ public class MainActivity extends ComponentActivity {
      */
     private void showProfilePicker() {
         if (service == null) {
-            toast("Connect Shizuku first - the profile list lives on the device");
+            toast(GalaxyHomeUi.shizukuToast(this,
+                    "Connect Shizuku first - the profile list lives on the device"));
             return;
         }
         loadProfileCatalog(() -> {
@@ -4517,7 +4553,8 @@ public class MainActivity extends ComponentActivity {
         IUserService svc = service;
         if (svc == null) {
             addLog("profile import stored; connect Shizuku to stage it");
-            ui.post(() -> toast("Stored - connect Shizuku to stage it"));
+            ui.post(() -> toast(GalaxyHomeUi.shizukuToast(this,
+                    "Stored - connect Shizuku to stage it")));
             return;
         }
         new Thread(() -> {
@@ -5385,7 +5422,8 @@ public class MainActivity extends ComponentActivity {
         }
         if (safePermission() != 0) {
             requestShizukuPermission();
-            toast("Grant Shizuku access, then try again");
+            toast(GalaxyHomeUi.shizukuToast(this,
+                    "Grant Shizuku access, then try again"));
             return;
         }
         bindService();
@@ -5400,7 +5438,7 @@ public class MainActivity extends ComponentActivity {
             binding = false;
             pendingServiceAction = null;
             addLog("bind failed: " + t);
-            toast("Could not bind Shizuku: " + t);
+            toast(GalaxyHomeUi.shizukuToast(this, "Could not bind Shizuku"));
         }
     }
 

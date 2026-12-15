@@ -89,6 +89,7 @@ object GalaxyHomeUi {
         val susfsChecked: Boolean = false,
         val susfsActive: Boolean = false,
         val runInProgress: Boolean = false,
+        val prepareInProgress: Boolean = false,
         val runStage: String = "",
         val runPhase: String = "READY",
         val runReason: String = "",
@@ -114,6 +115,7 @@ object GalaxyHomeUi {
         susfsChecked: Boolean,
         susfsActive: Boolean,
         runInProgress: Boolean,
+        prepareInProgress: Boolean,
         runStage: String,
         runPhase: String,
         runReason: String,
@@ -121,7 +123,8 @@ object GalaxyHomeUi {
         snapshot = Snapshot(title, subtitle, log.takeLast(8_000), samsung,
             connected, profileReady, buildPending, autoRoot, galaxyBackend,
             managerPackage, nextSummary, officialSummary, susfsEnabled,
-            susfsChecked, susfsActive, runInProgress, runStage, runPhase, runReason)
+            susfsChecked, susfsActive, runInProgress, prepareInProgress,
+            runStage, runPhase, runReason)
     }
 
     @JvmStatic
@@ -170,6 +173,65 @@ object GalaxyHomeUi {
     @JvmStatic
     fun rootRetryLabel(context: Context): String = translate(
         context.resources.configuration.locales[0], "再起動後に再試行", "Retry after reboot")
+
+    @JvmStatic
+    fun rootPausedLabel(context: Context): String = translate(
+        context.resources.configuration.locales[0],
+        "Samsung KDP によるカーネルパニックを確認したため、このビルドの root 実行を停止しています。",
+        "Root execution on this build is paused after a Samsung KDP kernel panic.")
+
+    @JvmStatic
+    fun preparingLabel(context: Context): String = translate(
+        context.resources.configuration.locales[0], "準備中…", "Preparing…")
+
+    @JvmStatic
+    fun preparedLabel(context: Context): String = translate(
+        context.resources.configuration.locales[0], "準備完了", "Preparation complete")
+
+    @JvmStatic
+    fun prepareFailedLabel(context: Context): String = translate(
+        context.resources.configuration.locales[0], "準備に失敗しました。ログを確認してください。",
+        "Preparation failed. Check the log.")
+
+    @JvmStatic
+    fun rootRunningLabel(context: Context): String = translate(
+        context.resources.configuration.locales[0], "root 処理中です", "Root is running")
+
+    @JvmStatic
+    fun shizukuPermissionLabel(context: Context): String = translate(
+        context.resources.configuration.locales[0],
+        "Shizuku の権限を許可してから、もう一度準備を押してください。",
+        "Grant Shizuku access, then press Prepare again.")
+
+    @JvmStatic
+    fun shizukuConnectingLabel(context: Context): String = translate(
+        context.resources.configuration.locales[0],
+        "Shizuku に接続中…", "Connecting to Shizuku…")
+
+    @JvmStatic
+    fun shizukuToast(context: Context, english: String): String {
+        val japanese = when (english) {
+            "Shizuku access granted" -> "Shizuku の使用を許可しました"
+            "Shizuku access denied" -> "Shizuku の使用が許可されませんでした"
+            "Shizuku access is required for that" -> "この操作には Shizuku の権限が必要です"
+            "Starting Shizuku..." -> "Shizuku を起動中…"
+            "Grant Shizuku access, then press again" -> "Shizuku の権限を許可して、もう一度押してください"
+            "Connecting to Shizuku..." -> "Shizuku に接続中…"
+            "Shizuku is connected" -> "Shizuku に接続しました"
+            "Install Shizuku first" -> "先に Shizuku をインストールしてください"
+            "Shizuku started" -> "Shizuku を起動しました"
+            "Finishing the Shizuku connection..." -> "Shizuku の接続を完了しています…"
+            "Shizuku did not answer" -> "Shizuku から応答がありません。ログを確認してください"
+            "Shizuku is not installed" -> "Shizuku がインストールされていません"
+            "Grant Shizuku access, then press Download again" -> "Shizuku の権限を許可して、ダウンロードを再試行してください"
+            "Connect Shizuku first - the profile list lives on the device" -> "プロファイル一覧を見るには Shizuku に接続してください"
+            "Stored - connect Shizuku to stage it" -> "保存しました。反映するには Shizuku に接続してください"
+            "Grant Shizuku access, then try again" -> "Shizuku の権限を許可して、再試行してください"
+            "Could not bind Shizuku" -> "Shizuku に接続できませんでした。ログを確認してください"
+            else -> english
+        }
+        return translate(context.resources.configuration.locales[0], japanese, english)
+    }
 
     @OptIn(ExperimentalMaterial3Api::class)
     @Composable
@@ -285,7 +347,7 @@ object GalaxyHomeUi {
                 HorizontalDivider()
                 FlowStep(2, tr("端末を確認", "Check device"),
                     if (s.profileReady) tr("対応プロファイルあり", "Matching profile available")
-                    else if (s.buildPending) tr("BZK6 は検証中", "BZK6 is under verification")
+                    else if (s.buildPending) tr("BZK6 は実行停止中", "BZK6 root is paused")
                     else tr("実行前に照合", "Checked before run"), s.profileReady)
                 HorizontalDivider()
                 FlowStep(3, tr("自動で準備", "Prepare automatically"),
@@ -298,11 +360,11 @@ object GalaxyHomeUi {
         if (s.buildPending) {
             ElevatedCard(modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(18.dp)) {
-                    Text(tr("このビルドは検証中", "This build is under verification"),
+                    Text(tr("このビルドの root 実行は停止中", "Root is paused on this build"),
                         style = MaterialTheme.typography.titleMedium)
                     Spacer(Modifier.height(6.dp))
-                    Text(tr("BZK6 の設定はまだ実機のトレースで確認していません。root 実行は検証完了まで無効です。",
-                        "The BZK6 profile still needs a live trace check. Root is disabled until it passes."),
+                    Text(tr("前回の実行で Samsung KDP 保護によるカーネルパニックが発生しました。原因を修正するまで、この端末での root 実行を停止しています。",
+                        "The previous run caused a Samsung KDP kernel panic. Root execution on this device is paused until the cause is fixed."),
                         style = MaterialTheme.typography.bodyMedium)
                 }
             }
@@ -318,6 +380,15 @@ object GalaxyHomeUi {
                         "checking_result" -> tr("結果を確認中", "Checking the result")
                         else -> tr("バイナリと端末を確認中", "Checking the binary and device")
                     })
+                }
+            }
+        } else if (s.prepareInProgress) {
+            ElevatedCard(modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(tr("準備中…", "Preparing…"), style = MaterialTheme.typography.titleMedium)
+                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                    Text(tr("バイナリと設定を配置・確認しています。",
+                        "Installing and checking the binary and profile."))
                 }
             }
         } else if (s.runPhase == "FAILED" || s.runPhase == "RUNNING") {
@@ -336,7 +407,7 @@ object GalaxyHomeUi {
         Button(
             onClick = onRootRequest,
             enabled = s.connected && !s.buildPending && !active &&
-                !s.runInProgress && s.runPhase == "READY",
+                !s.runInProgress && !s.prepareInProgress && s.runPhase == "READY",
             modifier = Modifier.fillMaxWidth(),
             contentPadding = PaddingValues(vertical = 14.dp),
         ) { Text(if (s.runInProgress) tr("実行中…", "Running…")
@@ -347,8 +418,11 @@ object GalaxyHomeUi {
             FilledTonalButton(onClick = actions::shizuku, modifier = Modifier.weight(1f)) {
                 Text("Shizuku")
             }
-            FilledTonalButton(onClick = actions::prepare, modifier = Modifier.weight(1f)) {
-                Text(tr("準備", "Prepare"))
+            FilledTonalButton(onClick = actions::prepare,
+                enabled = !s.prepareInProgress && !s.runInProgress,
+                modifier = Modifier.weight(1f)) {
+                Text(if (s.prepareInProgress) tr("準備中…", "Preparing…")
+                    else tr("準備", "Prepare"))
             }
         }
         if (active) {
@@ -524,9 +598,16 @@ object GalaxyHomeUi {
         "Prepare automatically" to "자동 준비", "Binary and profile checked before run" to "실행 전 바이너리와 프로필 확인",
         "Temporary root" to "임시 루트", "Result shown in status and log" to "결과는 상태와 로그에 표시",
         "This build is under verification" to "이 빌드는 검증 중입니다",
-        "The BZK6 profile still needs a live trace check. Root is disabled until it passes." to
-            "BZK6 프로필의 실기기 추적 확인이 필요합니다. 확인 전에는 루트를 시작할 수 없습니다.",
+        "BZK6 root is paused" to "BZK6 루트 실행 중지", "Root is paused on this build" to "이 빌드에서 루트 실행이 중지되었습니다",
+        "The previous run caused a Samsung KDP kernel panic. Root execution on this device is paused until the cause is fixed." to
+            "이전 실행에서 Samsung KDP 커널 패닉이 발생했습니다. 원인을 수정할 때까지 이 기기에서 루트 실행을 중지합니다.",
         "Start temporary root" to "임시 루트 시작", "Prepare" to "준비",
+        "Preparing…" to "준비 중…", "Preparation complete" to "준비 완료",
+        "Preparation failed. Check the log." to "준비에 실패했습니다. 로그를 확인하세요.",
+        "Root is running" to "루트 실행 중",
+        "Installing and checking the binary and profile." to "바이너리와 프로필을 설치하고 확인 중입니다.",
+        "Grant Shizuku access, then press Prepare again." to "Shizuku 권한을 허용한 뒤 준비를 다시 누르세요.",
+        "Connecting to Shizuku…" to "Shizuku 연결 중…",
         "Root is active" to "루트 실행 중",
         "Close root shell" to "루트 셸 닫기", "Execution mode" to "실행 모드",
         "Generic" to "일반", "Auto-root: " to "자동 루트: ", "On" to "켜짐", "Off" to "꺼짐",
@@ -565,6 +646,19 @@ object GalaxyHomeUi {
         "The previous run failed or was interrupted. Fully reboot the device before retrying." to
             "이전 실행이 실패하거나 중단되었습니다. 재시도하려면 기기를 완전히 재시작하세요.",
         "Running…" to "실행 중…", "Retry after reboot" to "재시작 후 재시도",
+        "Root execution on this build is paused after a Samsung KDP kernel panic." to "Samsung KDP 커널 패닉으로 이 빌드의 루트 실행을 중지했습니다.",
+        "Shizuku access granted" to "Shizuku 권한을 허용했습니다", "Shizuku access denied" to "Shizuku 권한이 거부되었습니다",
+        "Shizuku access is required for that" to "이 작업에는 Shizuku 권한이 필요합니다",
+        "Starting Shizuku..." to "Shizuku 시작 중…", "Grant Shizuku access, then press again" to "Shizuku 권한을 허용한 뒤 다시 누르세요",
+        "Connecting to Shizuku..." to "Shizuku 연결 중…", "Shizuku is connected" to "Shizuku가 연결되었습니다",
+        "Install Shizuku first" to "먼저 Shizuku를 설치하세요", "Shizuku started" to "Shizuku가 시작되었습니다",
+        "Finishing the Shizuku connection..." to "Shizuku 연결을 마치는 중…", "Shizuku did not answer" to "Shizuku가 응답하지 않습니다. 로그를 확인하세요",
+        "Shizuku is not installed" to "Shizuku가 설치되지 않았습니다",
+        "Grant Shizuku access, then press Download again" to "Shizuku 권한을 허용하고 다운로드를 다시 시도하세요",
+        "Connect Shizuku first - the profile list lives on the device" to "프로필 목록을 보려면 Shizuku에 연결하세요",
+        "Stored - connect Shizuku to stage it" to "저장했습니다. 적용하려면 Shizuku에 연결하세요",
+        "Grant Shizuku access, then try again" to "Shizuku 권한을 허용하고 다시 시도하세요",
+        "Could not bind Shizuku" to "Shizuku에 연결할 수 없습니다. 로그를 확인하세요",
     )
 
     private val simplifiedChinese = mapOf(
@@ -577,9 +671,16 @@ object GalaxyHomeUi {
         "Prepare automatically" to "自动准备", "Binary and profile checked before run" to "运行前检查程序和配置",
         "Temporary root" to "临时 Root", "Result shown in status and log" to "结果显示在状态和日志中",
         "This build is under verification" to "此版本正在验证",
-        "The BZK6 profile still needs a live trace check. Root is disabled until it passes." to
-            "BZK6 配置仍需真机追踪验证。完成前无法启动 Root。",
+        "BZK6 root is paused" to "BZK6 Root 已暂停", "Root is paused on this build" to "此版本的 Root 已暂停",
+        "The previous run caused a Samsung KDP kernel panic. Root execution on this device is paused until the cause is fixed." to
+            "上次运行触发了 Samsung KDP 内核崩溃。修复原因前暂停此设备的 Root 运行。",
         "Start temporary root" to "启动临时 Root", "Prepare" to "准备",
+        "Preparing…" to "准备中…", "Preparation complete" to "准备完成",
+        "Preparation failed. Check the log." to "准备失败，请查看日志。",
+        "Root is running" to "Root 正在运行",
+        "Installing and checking the binary and profile." to "正在安装并检查程序和配置。",
+        "Grant Shizuku access, then press Prepare again." to "授予 Shizuku 权限后再次点击准备。",
+        "Connecting to Shizuku…" to "正在连接 Shizuku…",
         "Root is active" to "Root 运行中",
         "Close root shell" to "关闭 Root Shell", "Execution mode" to "运行模式",
         "Generic" to "通用", "Auto-root: " to "自动 Root：", "On" to "开启", "Off" to "关闭",
@@ -618,6 +719,19 @@ object GalaxyHomeUi {
         "The previous run failed or was interrupted. Fully reboot the device before retrying." to
             "上次运行失败或中断。请完整重启设备后重试。",
         "Running…" to "运行中…", "Retry after reboot" to "重启后重试",
+        "Root execution on this build is paused after a Samsung KDP kernel panic." to "由于 Samsung KDP 内核崩溃，已暂停此版本的 Root 运行。",
+        "Shizuku access granted" to "已授予 Shizuku 权限", "Shizuku access denied" to "Shizuku 权限被拒绝",
+        "Shizuku access is required for that" to "此操作需要 Shizuku 权限",
+        "Starting Shizuku..." to "正在启动 Shizuku…", "Grant Shizuku access, then press again" to "授予 Shizuku 权限后再按一次",
+        "Connecting to Shizuku..." to "正在连接 Shizuku…", "Shizuku is connected" to "Shizuku 已连接",
+        "Install Shizuku first" to "请先安装 Shizuku", "Shizuku started" to "Shizuku 已启动",
+        "Finishing the Shizuku connection..." to "正在完成 Shizuku 连接…", "Shizuku did not answer" to "Shizuku 没有响应，请查看日志",
+        "Shizuku is not installed" to "未安装 Shizuku",
+        "Grant Shizuku access, then press Download again" to "授予 Shizuku 权限后重新下载",
+        "Connect Shizuku first - the profile list lives on the device" to "查看配置列表需要先连接 Shizuku",
+        "Stored - connect Shizuku to stage it" to "已保存。连接 Shizuku 后可应用",
+        "Grant Shizuku access, then try again" to "授予 Shizuku 权限后重试",
+        "Could not bind Shizuku" to "无法连接 Shizuku，请查看日志",
     )
 
     private val traditionalChinese = mapOf(
@@ -630,9 +744,16 @@ object GalaxyHomeUi {
         "Prepare automatically" to "自動準備", "Binary and profile checked before run" to "執行前檢查程式與設定",
         "Temporary root" to "暫時 Root", "Result shown in status and log" to "結果顯示於狀態與記錄",
         "This build is under verification" to "此版本正在驗證",
-        "The BZK6 profile still needs a live trace check. Root is disabled until it passes." to
-            "BZK6 設定仍需實機追蹤驗證。完成前無法啟動 Root。",
+        "BZK6 root is paused" to "BZK6 Root 已暫停", "Root is paused on this build" to "此版本的 Root 已暫停",
+        "The previous run caused a Samsung KDP kernel panic. Root execution on this device is paused until the cause is fixed." to
+            "上次執行觸發了 Samsung KDP 核心當機。修正原因前暫停此裝置的 Root 執行。",
         "Start temporary root" to "啟動暫時 Root", "Prepare" to "準備",
+        "Preparing…" to "準備中…", "Preparation complete" to "準備完成",
+        "Preparation failed. Check the log." to "準備失敗，請查看記錄。",
+        "Root is running" to "Root 正在執行",
+        "Installing and checking the binary and profile." to "正在安裝並檢查程式與設定。",
+        "Grant Shizuku access, then press Prepare again." to "授予 Shizuku 權限後再次點選準備。",
+        "Connecting to Shizuku…" to "正在連線 Shizuku…",
         "Root is active" to "Root 執行中",
         "Close root shell" to "關閉 Root Shell", "Execution mode" to "執行模式",
         "Generic" to "通用", "Auto-root: " to "自動 Root：", "On" to "開啟", "Off" to "關閉",
@@ -671,5 +792,18 @@ object GalaxyHomeUi {
         "The previous run failed or was interrupted. Fully reboot the device before retrying." to
             "上次執行失敗或中斷。請完整重新啟動裝置後重試。",
         "Running…" to "執行中…", "Retry after reboot" to "重新啟動後重試",
+        "Root execution on this build is paused after a Samsung KDP kernel panic." to "因 Samsung KDP 核心崩潰，已暫停此版本的 Root 執行。",
+        "Shizuku access granted" to "已授予 Shizuku 權限", "Shizuku access denied" to "Shizuku 權限遭拒",
+        "Shizuku access is required for that" to "此操作需要 Shizuku 權限",
+        "Starting Shizuku..." to "正在啟動 Shizuku…", "Grant Shizuku access, then press again" to "授予 Shizuku 權限後再按一次",
+        "Connecting to Shizuku..." to "正在連線 Shizuku…", "Shizuku is connected" to "Shizuku 已連線",
+        "Install Shizuku first" to "請先安裝 Shizuku", "Shizuku started" to "Shizuku 已啟動",
+        "Finishing the Shizuku connection..." to "正在完成 Shizuku 連線…", "Shizuku did not answer" to "Shizuku 沒有回應，請查看記錄",
+        "Shizuku is not installed" to "未安裝 Shizuku",
+        "Grant Shizuku access, then press Download again" to "授予 Shizuku 權限後重新下載",
+        "Connect Shizuku first - the profile list lives on the device" to "查看設定列表需先連線 Shizuku",
+        "Stored - connect Shizuku to stage it" to "已儲存。連線 Shizuku 後可套用",
+        "Grant Shizuku access, then try again" to "授予 Shizuku 權限後重試",
+        "Could not bind Shizuku" to "無法連線 Shizuku，請查看記錄",
     )
 }

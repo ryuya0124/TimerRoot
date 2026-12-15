@@ -5,9 +5,9 @@ This is a Galaxy-specific development branch based on
 itself a TimerRoot fork. The existing arrows/M08 branch is left as Git history.
 The first TimerRoot attempt on the S26 Ultra stopped during base calibration,
 before the UAF trigger. The BZK6 profile is packaged under `conf/samsung/`.
-The revised binary's read-only runtime calibration now passes with both
-manager profiles. This does not establish that the exploit or Samsung endgame
-works.
+The revised binary's read-only runtime calibration passed with both manager
+profiles. A subsequent native attempt caused a Samsung KDP kernel panic after
+the fake credential write. Root execution on this build is now blocked.
 
 ## Exact target and provenance
 
@@ -86,7 +86,21 @@ site and the task allocation site agree on that shift. On this boot it saw
 `0xffffffc0802c4584`. Both imply `-0x60000`; the derived direct-map base was
 `0xffffff7f80000000`. The new read-only `calibrate` mode passed for the Next
 and official KernelSU profiles, with 488 and 456 base votes respectively.
-The actual `fake` path has not been rerun after this fix.
+The subsequent `fake` path passed this calibration, but did not yield root.
+
+## Second attempt: Samsung KDP panic
+
+On 2026-12-15 the second manual attempt reached `cred writes landed, waking
+child`. The phone then stopped responding and rebooted. The captured Samsung
+last-kmsg records `Kernel panic - not syncing: KDP CRED PROTECTION VIOLATION`
+in the child `exe` process, with `security_integrity_current` reached through
+`security_file_release` and `__arm64_sys_close`. This directly ties the reboot
+to KDP credential protection, not memory pressure. The later Samsung worker
+setup did not run. No KernelSU backend was loaded by this attempt.
+
+The UI and preflight block further BZK6 root attempts until the credential
+handoff is redesigned and reviewed. Preparation and Shizuku connection remain
+available. Do not use this panic-producing path for further device tests.
 
 The app now runs this calibration before the native exploit and keeps a
 boot-ID-keyed attempt record. After a native attempt fails or is interrupted,
@@ -121,13 +135,13 @@ The new primary UI and Galaxy workflow are Kotlin/Material 3. The existing
 Java service and native exploit remain in place. The Galaxy workflow runs
 automatic preparation, exact-build profile and manager checks, read-only
 `target`/`selfcheck`, and then the native exploit only after the user presses
-Run. Auto-root remains blocked for BZK6 pending a successful manual run.
+Run. Manual and automatic root execution are blocked for BZK6 pending a
+reviewed KDP credential handoff fix.
 
 ## Next gate
 
-One bounded manual exploit run after a full reboot, with the recovery procedure ready. Keep
-auto-root disabled until multiple clean boots pass. The read-only checks
-above narrow the risk of a wrong profile but cannot establish reliability.
+Resolve the KDP credential handoff using offline analysis before any further
+device attempt. Read-only checks alone cannot establish exploit reliability.
 
 `tools/galaxy-profile` reproduces the Image/BTF/kallsyms call-order and layout
 checks in Go. The raw firmware files and full symbol snapshot remain outside
