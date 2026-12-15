@@ -102,6 +102,33 @@ The UI and preflight block further BZK6 root attempts until the credential
 handoff is redesigned and reviewed. Preparation and Shizuku connection remain
 available. Do not use this panic-producing path for further device tests.
 
+## Follow-up on a fresh boot: ordinary credential write
+
+An experimental `samsung-real` route was tested once on a later boot
+(`d2f3758c-69c0-41e8-94fe-d58135d73cb6`). It did not attach a fake
+credential to the task, and it did not trigger the earlier KDP panic. Its
+read-only calibration agreed on a `-0x110000` runtime text shift. The
+SELinux, DEFEX hash, and securebits write stages reported completion, but
+six writes aimed at the leaked credential's UID field left the child at
+UID 2000. No KernelSU backend was loaded. The attempted route is isolated on
+`galaxy-bzk6-realcred-candidate` and is absent from the installed APK.
+
+The candidate leaked a `prepare_creds` allocation in the ordinary `cred`
+cache. On this exact build, `/proc/slabinfo` reports 192-byte `cred` objects
+and separate 256-byte `cred_jar_ro` objects. The Image has
+`prepare_ro_creds`, which allocates a protected credential for the exec path.
+The observed UID remaining 2000 is consistent with the live task using this
+protected credential instead of the leaked ordinary allocation. The live
+child's `task->cred` pointer was not read directly, so this last link remains
+an inference. Retrying the same UID writes without establishing that pointer
+would not be a justified fix.
+
+The phone was then normally rebooted. ADB readback on boot
+`25ef2655-4fcd-482d-b0d4-eeff0449b290` showed boot completion,
+SELinux `Enforcing`, and shell UID 2000. This verifies that the failed
+attempt did not run on an uncleared boot and that its temporary permissive
+state was cleared by the reboot.
+
 The app now runs this calibration before the native exploit and keeps a
 boot-ID-keyed attempt record. After a native attempt fails or is interrupted,
 the primary UI disables Run until a full device reboot, including after app
@@ -141,7 +168,20 @@ reviewed KDP credential handoff fix.
 ## Next gate
 
 Resolve the KDP credential handoff using offline analysis before any further
-device attempt. Read-only checks alone cannot establish exploit reliability.
+device attempt. Both the fake-credential path and the ordinary-credential
+write path have failed on this build. A new path must avoid assuming that a
+`prepare_creds` allocation is the child's live credential. Read-only checks
+alone cannot establish exploit reliability.
+
+One possible research path is a kernel workqueue usermode helper, which would
+avoid changing the child's credential. This is **not implemented or enabled**
+for BZK6. A public Samsung 6.1 sample cannot be reused with its hard-coded
+offsets: BZK6 BTF gives `workqueue_struct.dfl_pwq=0xc0` instead of `0x110`,
+`pool_workqueue.nr_active=0x60` instead of `0x5c`, and
+`subprocess_info.complete=0x20` instead of `0x30`. The workqueue function
+also contains indirect-call checks that require separate review. Any
+future implementation needs exact-build symbol and memory-layout validation
+and an independent failure review before a device attempt.
 
 `tools/galaxy-profile` reproduces the Image/BTF/kallsyms call-order and layout
 checks in Go. The raw firmware files and full symbol snapshot remain outside
