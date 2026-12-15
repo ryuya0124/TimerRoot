@@ -56,7 +56,11 @@ echo >&3
     /system/bin/mount --bind "$1" /system/bin/logcat || exit 11
     echo "private bind ready"
     /system/bin/logcat late-load --allow-shell \
-        --package-name me.weishu.kernelsu
+        --package-name me.weishu.kernelsu \
+        </dev/null >/dev/null 2>&1 3>&- 4>&-
+    RC=$?
+    echo "loader child rc=$RC"
+    exit "$RC"
 ' ksu-loader "$KSUD"
 RC=$?
 echo "loader_rc=$RC"
