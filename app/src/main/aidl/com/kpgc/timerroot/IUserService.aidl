@@ -131,4 +131,8 @@ interface IUserService {
     boolean stageRunning() = 32;
     /** Selects the paired Samsung daemon and profile before preparation. */
     void setManagerPackage(String packageName) = 33;
+    /** Stage the exact BZK6 workqueue binary, helper, and selected backend. */
+    String prepareBzk6(String apkPath) = 34;
+    /** Run one BZK6 workqueue attempt; never kill a parked native process. */
+    String runBzk6() = 35;
 }

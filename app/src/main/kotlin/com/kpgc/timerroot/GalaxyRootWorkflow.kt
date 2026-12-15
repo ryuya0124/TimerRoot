@@ -15,6 +15,11 @@ object GalaxyRootWorkflow {
     @JvmStatic
     fun prepareManual(context: Context, service: IUserService, log: Consumer<String>): String {
         service.setManagerPackage(AutoRoot.s948qManager(context))
+        if (AutoRoot.isS948QBzk6()) {
+            val staged = service.prepareBzk6(context.packageCodePath)
+            log.accept(staged)
+            return staged
+        }
         val installed = service.installForce(context.packageCodePath)
         log.accept(installed)
         if (installed.startsWith("installed")) {
@@ -54,7 +59,7 @@ object GalaxyRootWorkflow {
         }
         stage.accept("running")
         val output = try {
-            service.openRoot()
+            if (AutoRoot.isS948QBzk6()) service.runBzk6() else service.openRoot()
         } catch (e: Exception) {
             GalaxyRunState.finish(context, false, e.toString())
             throw e

@@ -2296,7 +2296,7 @@ public class MainActivity extends ComponentActivity {
                 statusSubtitle.getText().toString(),
                 logText == null ? "" : logText.getText().toString(),
                 effectiveSamsungMode(), bound && safePing(),
-                profile != null && profile.matchesKernel, galaxy,
+                profile != null && profile.matchesKernel, false,
                 AutoRoot.isEnabled(this), galaxy, AutoRoot.s948qManager(this),
                 managerSummary(GalaxyBackendPolicy.inspect(this,
                         GalaxyBackendPolicy.NEXT)),
@@ -3212,10 +3212,6 @@ public class MainActivity extends ComponentActivity {
     }
 
     private void confirmRoot() {
-        if (AutoRoot.isS948QBzk6()) {
-            toast(GalaxyHomeUi.rootPausedLabel(this));
-            return;
-        }
         if (prepareInProgress.get()) {
             toast(GalaxyHomeUi.preparingLabel(this));
             return;
@@ -3234,10 +3230,6 @@ public class MainActivity extends ComponentActivity {
     }
 
     private void runRoot() {
-        if (AutoRoot.isS948QBzk6()) {
-            toast(GalaxyHomeUi.rootPausedLabel(this));
-            return;
-        }
         if (prepareInProgress.get()) {
             toast(GalaxyHomeUi.preparingLabel(this));
             return;

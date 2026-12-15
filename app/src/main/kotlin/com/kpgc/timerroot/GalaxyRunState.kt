@@ -15,6 +15,7 @@ object GalaxyRunState {
     private const val REASON = "reason"
     private val bootFile = File("/proc/sys/kernel/random/boot_id")
     private val nativeLog = File("/data/local/tmp/timer_last.log")
+    private val bzk6Log = File("/data/local/tmp/timer-bzk6-app.log")
 
     private fun prefs(context: Context) = context.createDeviceProtectedStorageContext()
         .getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -24,8 +25,11 @@ object GalaxyRunState {
     }
 
     private fun legacyAttempt(): Status? {
-        if (!nativeLog.isFile) return null
         val bootTime = System.currentTimeMillis() - SystemClock.elapsedRealtime()
+        if (bzk6Log.isFile && bzk6Log.lastModified() >= bootTime - 5_000L) {
+            return Status(Phase.FAILED, "bzk6_attempt_this_boot")
+        }
+        if (!nativeLog.isFile) return null
         if (nativeLog.lastModified() < bootTime - 5_000L) return null
         val text = nativeLog.readText().take(100_000)
         if (!text.contains("mode shell=1") && !text.contains("mode shell=0 fake=1")) return null
@@ -42,6 +46,14 @@ object GalaxyRunState {
             val phase = runCatching {
                 Phase.valueOf(stored.getString(PHASE, Phase.READY.name)!!)
             }.getOrDefault(Phase.READY)
+            if (phase == Phase.READY && bzk6Log.isFile) {
+                val bootTime = System.currentTimeMillis() - SystemClock.elapsedRealtime()
+                if (bzk6Log.lastModified() >= bootTime - 5_000L) {
+                    stored.edit().putString(PHASE, Phase.FAILED.name)
+                        .putString(REASON, "bzk6_attempt_this_boot").commit()
+                    return Status(Phase.FAILED, "bzk6_attempt_this_boot")
+                }
+            }
             return Status(phase, stored.getString(REASON, "") ?: "")
         }
         val legacy = legacyAttempt() ?: return Status(Phase.READY)

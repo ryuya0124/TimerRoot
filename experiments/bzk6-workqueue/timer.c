@@ -3469,6 +3469,25 @@ static int validate_root_proof(void)
     return 1;
 }
 
+static int ksu_install_failed(void)
+{
+    struct stat st;
+    unsigned char buf[1024];
+    size_t used;
+    FILE *f;
+
+    if (lstat(ROOT_PROOF_PATH, &st) != 0 || !S_ISREG(st.st_mode) ||
+        st.st_uid != 0 || st.st_nlink != 1)
+        return 0;
+    f = fopen(ROOT_PROOF_PATH, "r");
+    if (!f)
+        return 0;
+    used = fread(buf, 1, sizeof(buf), f);
+    fclose(f);
+    return proof_contains(buf, used, "KSU_LATELOAD_RC=") &&
+           !proof_contains(buf, used, "KSU_LATELOAD_RC=0\n");
+}
+
 static int user_pipe_write(int fd, unsigned char *page,
                            unsigned long long addr, const void *buf,
                            size_t len)
@@ -3656,6 +3675,15 @@ int main(int argc, char **argv)
     {
         logf("[-] BZK6 root workqueue execution is not ready\n");
         return 78;
+    }
+    if (umhpipe_mode)
+    {
+        /* Once a timer node is reclaimed, an ADB/Shizuku hangup must not
+         * close the redirected pipe before the restore or held-zombie park. */
+        signal(SIGTERM, SIG_IGN);
+        signal(SIGHUP, SIG_IGN);
+        signal(SIGINT, SIG_IGN);
+        (void)setsid();
     }
     atexit(cleanup_calibration_events);
 
@@ -4459,6 +4487,10 @@ int main(int argc, char **argv)
             }
             if (!selinux_changed || !work_inserted)
                 park_forever("umh critical state not committed");
+            /* The UAF/worker handoff is complete. Stop the helper loops while
+             * waiting for the loader so they cannot starve the watchdog. */
+            atomic_store(&g_exec_tid, 1);
+            atomic_store(&g_stop, 1);
             for (int fam = 40; fam < 48; fam++)
             {
                 int s = socket(fam, SOCK_STREAM, 0);
@@ -4492,6 +4524,12 @@ int main(int argc, char **argv)
                             ready = 1;
                             break;
                         }
+                    }
+                    if (g_umh_ksu && ksu_install_failed())
+                    {
+                        logf("[-] KernelSU loader reported failure; restoring "
+                             "temporary kernel state\n");
+                        break;
                     }
                     usleep(100000);
                 }
@@ -4543,6 +4581,8 @@ int main(int argc, char **argv)
                 if (ready && validate_root_proof())
                     logf(g_umh_ksu ? "KERNELSU_PROOF_VALIDATED\n" :
                                      "ROOT_PROOF_VALIDATED\n");
+                else if (g_umh_ksu && verify_ksu_control() == 0)
+                    logf("KERNELSU_CONTROL_PRESENT_PROOF_MISSING\n");
                 else
                     logf(g_umh_ksu ? "KERNELSU_MISSING\n" :
                                      "UMHPIPE_MISSING\n");

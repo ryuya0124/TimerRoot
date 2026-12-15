@@ -15,6 +15,19 @@ def syncConfAssets = tasks.register('syncConfAssets', Sync) {
     exclude 'unsupported/**'
     into confAssets.map { it.dir('conf') }
 }
+def buildBzk6Timer = tasks.register('buildBzk6Timer', Exec) {
+    inputs.file rootProject.file('experiments/bzk6-workqueue/timer.c')
+    outputs.file rootProject.file('experiments/bzk6-workqueue/timer-bzk6-probe')
+    commandLine 'bash', rootProject.file('experiments/bzk6-workqueue/build.sh')
+}
+def bzk6Assets = layout.buildDirectory.dir('generated/bzk6-assets')
+def syncBzk6Assets = tasks.register('syncBzk6Assets', Sync) {
+    dependsOn buildBzk6Timer
+    from(rootProject.file('experiments/bzk6-workqueue')) {
+        include 'timer-bzk6-probe', 'ksu-install.sh'
+    }
+    into bzk6Assets.map { it.dir('bzk6') }
+}
 
 android {
     namespace 'com.kpgc.timerroot'
@@ -23,6 +36,7 @@ android {
     sourceSets {
         main {
             assets.srcDir confAssets.get().asFile
+            assets.srcDir bzk6Assets.get().asFile
         }
     }
 
@@ -30,8 +44,8 @@ android {
         applicationId 'com.kpgc.timerroot'
         minSdk 30
         targetSdk 36
-        versionCode 60
-        versionName '0.60'
+        versionCode 61
+        versionName '0.61-beta.1'
     }
 
     buildFeatures {
@@ -78,8 +92,10 @@ dependencies {
 // by IDE and unit-test tasks, so wire the copy into it explicitly.
 tasks.named('preBuild').configure {
     dependsOn syncConfAssets
+    dependsOn syncBzk6Assets
 }
 tasks.matching { it.name.startsWith('merge') && it.name.endsWith('Assets') }
         .configureEach {
             dependsOn syncConfAssets
+            dependsOn syncBzk6Assets
         }

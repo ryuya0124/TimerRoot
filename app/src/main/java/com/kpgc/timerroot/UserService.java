@@ -20,6 +20,7 @@ import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.OutputStreamWriter;
 import java.io.BufferedWriter;
+import java.io.RandomAccessFile;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.ArrayList;
@@ -108,6 +109,13 @@ public class UserService extends IUserService.Stub {
             "fa15ff4226cf972396810f7d2d949c817b9dc459e2cf12793cc7a161c0f58c59";
     private static final String S948Q_KSU_SHA256 =
             "ab76887f0e45cf68ed886897950493fad6a131693820eec55f6c58ebc355fe95";
+    private static final String BZK6_BIN = "/data/local/tmp/timer-bzk6-probe";
+    private static final String BZK6_HELPER = "/data/local/tmp/ksu-install.sh";
+    private static final String BZK6_LOADER = "/data/local/tmp/ksud-s25u-kdp";
+    private static final String BZK6_MANAGER = "/data/local/tmp/timer-bzk6-manager";
+    private static final String BZK6_LOG = "/data/local/tmp/timer-bzk6-app.log";
+    private static final String BZK6_KERNEL =
+            "6.12.69-android16-6-p342046c-abogkiS948QOPS1BZK6-4k";
     private static final String WORK_DIR = "/data/local/tmp/w";
     private static final String KSUD = WORK_DIR + "/ksud";
     private static final String SU_CMD = "/data/local/tmp/timer-root-cmd.sh";
@@ -163,6 +171,7 @@ public class UserService extends IUserService.Stub {
     private BufferedWriter rootInput;
     /** The parked Samsung `fake` process; never destroyed after success. */
     private Process samsungProcess;
+    private Process bzk6Process;
     private final BlockingQueue<String> rootLines = new LinkedBlockingQueue<>();
     /** Cached protocol probe result: -1 unknown, 0 legacy binary, 3 current. */
     private volatile int binaryProtocol = -1;
@@ -671,6 +680,112 @@ public class UserService extends IUserService.Stub {
         } catch (Throwable t) {
             Log.w(TAG, "cannot re-stage Samsung ksud: " + t);
             return false;
+        }
+    }
+
+    private static String bzk6IdentityProblem() {
+        if (!AutoRoot.isS948QBzk6()) return "Unsupported Galaxy build";
+        try {
+            if (!BZK6_KERNEL.equals(Os.uname().release)) return "Unexpected kernel release";
+        } catch (Throwable t) {
+            return "Cannot verify kernel release: " + t;
+        }
+        return null;
+    }
+
+    /** Stage only the verified BZK6 path; the general timer remains separate. */
+    @Override
+    public String prepareBzk6(String apkPath) {
+        String problem = bzk6IdentityProblem();
+        if (problem != null) return problem;
+        if (suActiveOnce()) return "KernelSU is active; reboot before changing the BZK6 backend";
+        String asset = AutoRoot.SAMSUNG_MANAGER_PACKAGE.equals(managerPackage)
+                ? S948Q_KSU_ASSET : S948Q_NEXT_ASSET;
+        String expected = AutoRoot.SAMSUNG_MANAGER_PACKAGE.equals(managerPackage)
+                ? S948Q_KSU_SHA256 : S948Q_NEXT_SHA256;
+        try (ZipFile zf = new ZipFile(apkPath)) {
+            ZipEntry binary = zf.getEntry("assets/bzk6/timer-bzk6-probe");
+            ZipEntry helper = zf.getEntry("assets/bzk6/ksu-install.sh");
+            ZipEntry loader = zf.getEntry(asset);
+            if (binary == null || helper == null || loader == null)
+                return "BZK6 assets missing from APK";
+            copyAsset(zf, binary, BZK6_BIN);
+            copyAsset(zf, helper, BZK6_HELPER);
+            copyAsset(zf, loader, BZK6_LOADER);
+            if (!expected.equals(sha256Hex(new File(BZK6_LOADER))))
+                return "BZK6 backend hash mismatch";
+            File marker = new File(BZK6_MANAGER + ".new");
+            try (FileOutputStream out = new FileOutputStream(marker)) {
+                out.write((managerPackage + "\n").getBytes(StandardCharsets.US_ASCII));
+            }
+            Os.chmod(marker.getAbsolutePath(), 0644);
+            Os.rename(marker.getAbsolutePath(), BZK6_MANAGER);
+            return "installed BZK6 workqueue backend for " + managerPackage;
+        } catch (Throwable t) {
+            Log.e(TAG, "BZK6 preparation failed", t);
+            return "BZK6 preparation failed: " + t;
+        }
+    }
+
+    private static String bzk6LogTail() {
+        File file = new File(BZK6_LOG);
+        if (!file.isFile()) return "";
+        try (RandomAccessFile in = new RandomAccessFile(file, "r")) {
+            long start = Math.max(0, in.length() - MAX_OUTPUT);
+            in.seek(start);
+            byte[] bytes = new byte[(int) (in.length() - start)];
+            in.readFully(bytes);
+            return new String(bytes, StandardCharsets.UTF_8);
+        } catch (Throwable t) {
+            return "BZK6 log unavailable: " + t;
+        }
+    }
+
+    @Override
+    public String runBzk6() {
+        String problem = bzk6IdentityProblem();
+        if (problem != null) return "root shell failed: " + problem;
+        if (suActiveOnce()) return "root shell ready; KernelSU active (already loaded)";
+        if (bzk6Process != null && bzk6Process.isAlive())
+            return "root shell failed: BZK6 attempt already running in this boot";
+        if (!new File(BZK6_BIN).canExecute() || !new File(BZK6_HELPER).isFile()
+                || !new File(BZK6_LOADER).isFile())
+            return "root shell failed: BZK6 assets not prepared";
+        String expected = AutoRoot.SAMSUNG_MANAGER_PACKAGE.equals(managerPackage)
+                ? S948Q_KSU_SHA256 : S948Q_NEXT_SHA256;
+        if (!expected.equals(sha256Hex(new File(BZK6_LOADER))))
+            return "root shell failed: BZK6 backend hash mismatch";
+        try (RandomAccessFile marker = new RandomAccessFile(BZK6_MANAGER, "r")) {
+            byte[] value = new byte[(int) Math.min(128, marker.length())];
+            marker.readFully(value);
+            if (!managerPackage.equals(new String(value, StandardCharsets.US_ASCII).trim()))
+                return "root shell failed: BZK6 manager selection changed after preparation";
+        } catch (Throwable t) {
+            return "root shell failed: BZK6 manager selection unavailable";
+        }
+        try {
+            ProcessBuilder pb = new ProcessBuilder(BZK6_BIN, "umhpipe-ksu");
+            pb.directory(new File("/data/local/tmp"));
+            pb.redirectErrorStream(true);
+            pb.redirectOutput(new File(BZK6_LOG));
+            bzk6Process = pb.start();
+            long deadline = System.currentTimeMillis() + 180_000;
+            while (System.currentTimeMillis() < deadline) {
+                Thread.sleep(2_000);
+                if (suActiveOnce())
+                    return "root shell ready; KernelSU active (BZK6 workqueue)\n"
+                            + bzk6LogTail();
+                if (!bzk6Process.isAlive()) break;
+                String tail = bzk6LogTail();
+                if (tail.contains("KERNELSU_MISSING") ||
+                        tail.contains("umh critical state not committed")) break;
+            }
+            if (suActiveOnce())
+                return "root shell ready; KernelSU active (BZK6 workqueue)\n"
+                        + bzk6LogTail();
+            return "root shell failed\n" + bzk6LogTail();
+        } catch (Throwable t) {
+            return "root shell failed: " + t + "\n" + bzk6LogTail();
         }
     }
 

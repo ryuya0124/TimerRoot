@@ -1,6 +1,6 @@
 # BZK6 workqueue experiment
 
-This is an isolated, unfinished native candidate for `SM-S948Q` build
+This is an isolated native experiment for `SM-S948Q` build
 `S948QOPS1BZK6`. It is **not** an APK asset and the installed app cannot
 execute it. The generic `umhpipe` mode returns 78 before the UAF.
 `umhread` changes its own kernel pipe pointer through the timer UAF, reads
@@ -12,9 +12,9 @@ through `ksu-install.sh`; it must only be run on the verified BZK6 build.
 `timer.c` is adapted from the MIT-licensed
 [SM-S936B CVE-2026-98260 implementation](https://github.com/k-o-n-t-o-r/sm-s936b-cve-2026-98260)
 at the locally reviewed shallow clone. Its license is preserved in
-`LICENSE.upstream`. The S25+ constants are being replaced with values from
-the exact BZK6 Image, BTF, and harmless live traces. This is not a claim of
-exploit compatibility.
+`LICENSE.upstream`. The S25+ constants were replaced with values from the
+exact BZK6 Image, BTF, and live traces. The successful physical run below
+is specific to this build; it does not establish compatibility elsewhere.
 
 On boot `25ef2655-4fcd-482d-b0d4-eeff0449b290`, `calibrate` captured 512
 timers, page event IDs 334/332, the runtime text shift `-0x60000`, and direct
@@ -109,18 +109,50 @@ page through a separate unread `vmsplice` pipe and checks two changing
 `pipe_buffer.len` values via `FIONREAD` before a read or write dereferences
 its ops pointer. The nonexploit `pincheck` mode passed on the BZK6 phone:
 `vmsplice`, `FIONREAD`, and a mutable page behaved as expected without a
-reboot or SELinux change. The guards have not yet been exercised in a
-TimerRoot run. The phone recovered after the panic and the existing DFRoot
-temporary root remained usable; there is still no KernelSU handoff proof.
+reboot or SELinux change. The subsequent TimerRoot run passed the guarded
+pipe reads and verified the current boot's physical Image before queuing its
+UID 0 helper. The phone recovered after the earlier panic and the existing
+DFRoot temporary root remained usable.
 
 DFRoot's working handoff is not merely `uid=0` followed by `ksud`: its
 temporary `dfroot-android16-6.12.ko` first patches the Samsung
 `task_defex_enforce` and `task_defex_user_exec` checks (and SELinux as needed),
 then starts its bootstrap and the pinned `ksud` with `--allow-shell --kmi
-android16-6.12 --package-name me.weishu.kernelsu`. The TimerRoot branch can
-reuse the pinned daemon, KMI/package arguments, and staged environment, but
-its current shell path has not reproduced that policy stage. The latest
-TimerRoot loader script now passes the same KMI and Android environment; its
-earlier isolated bind attempt was denied by DEFEX while inheriting a log
-descriptor, and the descriptor fix has not yet been tested. Treat this as an
-unresolved Samsung handoff, not evidence that `ksud` itself is incompatible.
+android16-6.12 --package-name me.weishu.kernelsu`. The TimerRoot branch uses
+the same pinned daemon, KMI/package arguments, and staged environment.
+
+The first guarded `umhpipe-ksu` run on a clean boot reached the root helper
+(`uid=0`, `u:r:kernel:s0`) and the isolated bind. `ksud late-load` returned
+1, with no DEFEX denial in the captured dmesg. After the helper wrote
+`KSU_LATELOAD_RC=1`, the parent still waited for its 90-second success
+timeout. At 26 seconds, it exited on a signal before restoring `pipe->bufs`;
+last-kmsg records a fatal `free_pipe_info+0xbc` fault when the kernel tried to
+free the user-backed fake pipe array. The parent now detects the failure
+marker immediately, stops its helper loops after work consumption, and
+ignores ADB/Shizuku hangup signals during the critical interval. A subsequent
+failure run restored SELinux and the original pipe buffer without a panic.
+The loader error identified a missing `/data/local/tmp/.ksud-stage`: DFRoot's
+bootstrap copies the pinned daemon there before `late-load` renames it to
+`/data/adb/ksud`. The script now stages and verifies that copy.
+
+On clean boot `cc6ce35a-2986-427f-9fba-e029cd18e19d`, the next physical
+run found the Image at `0xc7910000`, executed the helper as UID 0 in
+`u:r:kernel:s0`, and loaded KernelSU. The staged loader matched the pinned
+SHA-256 `ab76887f0e45cf68ed886897950493fad6a131693820eec55f6c58ebc355fe95`.
+The loader consumed `/data/local/tmp/.ksud-stage` and created a different
+`/data/adb/ksud` (SHA-256 `08f891d2a58e530458d9ee0554734a351449a9b9b5929fe30287fc728b133bc4`);
+its exact packaging or rewrite is not yet established.
+ADB `su -c id` returned `uid=0(root) ... context=u:r:ksu:s0` on the same
+boot, with SELinux Enforcing and the global Samsung `/system/bin/logcat` still
+at its original 186928 bytes. TimerRoot restored the temporary SELinux byte
+and original pipe buffer, then parked to hold failed-plant zombies until a
+normal reboot. Do not terminate that parked process in this boot.
+
+The loader was captured through command substitution for this diagnostic
+run. Its daemon inherited the substitution pipe, so the shell waited even
+after KernelSU became available. The parent logged `KERNELSU_MISSING` when
+the proof marker was not written; that message did not reflect the live
+KernelSU state. The local script now redirects loader output to `/dev/null`
+instead of capturing it, and the parent distinguishes a live control channel
+with a missing proof marker. This correction has not yet had a fresh-boot
+physical run. It has not been installed into the app or packaged as an APK.
