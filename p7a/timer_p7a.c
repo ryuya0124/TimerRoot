@@ -122,6 +122,7 @@
  * mismatched ksud.
  */
 #define SAMSUNG_MANAGER_PACKAGE "me.weishu.kernelsu"
+#define SAMSUNG_NEXT_PACKAGE "com.rifsxd.ksunext"
 
 /*
  * Build-dependent constants, loaded from a HOCON conf at runtime.
@@ -554,18 +555,20 @@ static int load_conf(const char *path)
              " clear will write to offset 0 and is likely to fail\n");
     }
     if (g_cfg.samsung_mode &&
-        strcmp(g_cfg.samsung_package, SAMSUNG_MANAGER_PACKAGE) != 0)
+        strcmp(g_cfg.samsung_package, SAMSUNG_MANAGER_PACKAGE) != 0 &&
+        strcmp(g_cfg.samsung_package, SAMSUNG_NEXT_PACKAGE) != 0)
     {
         if (!g_force)
         {
             fprintf(stderr,
                     "[-] samsung profile targets %s; Samsung mode requires"
-                    " the diabl0w/KernelSU build (%s)\n",
-                    g_cfg.samsung_package, SAMSUNG_MANAGER_PACKAGE);
+                    " %s or %s\n",
+                    g_cfg.samsung_package, SAMSUNG_MANAGER_PACKAGE,
+                    SAMSUNG_NEXT_PACKAGE);
             return -1;
         }
-        logf("[force] samsung profile targets %s, not %s - running anyway\n",
-             g_cfg.samsung_package, SAMSUNG_MANAGER_PACKAGE);
+        logf("[force] unsupported Samsung manager %s - running anyway\n",
+             g_cfg.samsung_package);
     }
     if (g_cfg.page_size != (unsigned long)sysconf(_SC_PAGESIZE))
     {

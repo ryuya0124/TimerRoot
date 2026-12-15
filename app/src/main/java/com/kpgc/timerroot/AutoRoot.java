@@ -228,6 +228,13 @@ final class AutoRoot {
 
     /** Samsung mode's required manager (diabl0w/KernelSU Samsung build). */
     static final String SAMSUNG_MANAGER_PACKAGE = "me.weishu.kernelsu";
+    static final String S948Q_NEXT_MANAGER_PACKAGE = "com.rifsxd.ksunext";
+
+    /** The Next backend is paired only with the inspected Japanese firmware. */
+    static boolean usesS948QNextBackend() {
+        return "SM-S948Q".equals(Build.MODEL)
+                && "S948QOPS1BZK6".equals(Build.VERSION.INCREMENTAL);
+    }
     /**
      * diabl0w/KernelSU keeps the upstream package name, so its Samsung build
      * is identified by the manager versionName prefix (samsung-v2.x).
@@ -250,6 +257,23 @@ final class AutoRoot {
      */
     static String samsungManagerProblem(Context context) {
         PackageManager pm = context.getPackageManager();
+        if (usesS948QNextBackend()) {
+            try {
+                PackageInfo next = pm.getPackageInfo(S948Q_NEXT_MANAGER_PACKAGE, 0);
+                String version = next.versionName;
+                long code = next.getLongVersionCode();
+                if ((code == 33763 || code == 33764)
+                        && version != null && version.startsWith("v3.4.")) {
+                    return null;
+                }
+                return "This firmware needs KernelSU-Next manager 33763 or"
+                        + " 33764 with the bundled Samsung backend; installed: "
+                        + (version == null ? "unknown" : version) + " (" + code + ")";
+            } catch (PackageManager.NameNotFoundException e) {
+                return "This firmware needs the KernelSU-Next manager ("
+                        + S948Q_NEXT_MANAGER_PACKAGE + ")";
+            }
+        }
         PackageInfo required = null;
         try {
             required = pm.getPackageInfo(SAMSUNG_MANAGER_PACKAGE, 0);

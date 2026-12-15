@@ -164,9 +164,9 @@ final class LogBundle {
     }
 
     private static String readme(Context context) {
-        return "Chillet's Laboratory log bundle\n"
+        return "Galaxy TimerRoot log bundle\n"
                 + "====================\n\n"
-                + "This zip was written by Chillet's Laboratory " + versionName(context) + ".\n\n"
+                + "This zip was written by Galaxy TimerRoot " + versionName(context) + ".\n\n"
                 + "How to use it\n"
                 + "-------------\n"
                 + "1. Open https://github.com/" + UpdateChecker.REPO + "/issues/new\n"

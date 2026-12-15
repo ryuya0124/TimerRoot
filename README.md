@@ -1,4 +1,21 @@
-# Chillet's Laboratory
+# Galaxy TimerRoot
+
+Galaxy-focused TimerRoot development based on
+[Chillet's Laboratory](https://github.com/MVN123123123123123/chillets-laboratory).
+The first target is the Japanese Galaxy S26 Ultra `SM-S948Q` on
+`S948QOPS1BZK6`. Its [port report](docs/s948q-bzk6-port.md) separates
+confirmed kernel layout from the remaining live-device gates. The candidate
+profile is excluded from the APK until those gates pass.
+On this exact firmware, the planned Samsung chain uses the paired
+KernelSU-Next 33763 backend and manager 33763/33764. Other Samsung profiles
+still use their original diabl0w backend.
+
+The original project's README follows below; its existing device profiles
+and documentation remain in the source tree.
+
+## Original project
+
+### Chillet's Laboratory
 
 A lab for testing CVE exploit temp roots on Android, not just the current UAF
 exploit. Ehh, more like a one-person lab, but don't mind that. It started as a fork of TimerRoot, the one-tap app for

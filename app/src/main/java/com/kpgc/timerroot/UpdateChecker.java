@@ -15,7 +15,7 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 
 /**
- * Checks GitHub for a newer Chillet's Laboratory build.
+ * Checks GitHub for a newer Galaxy TimerRoot build.
  *
  * The release metadata carries no version: the tag is a codename and the body
  * is free text. The APK asset is the only source of truth, so a check reads it
@@ -25,7 +25,7 @@ import java.net.URL;
  */
 final class UpdateChecker {
 
-    static final String REPO = "MVN123123123123123/chillets-laboratory";
+    static final String REPO = "ryuya0124/TimerRoot";
     /**
      * Release this build checks for updates. The source keeps "latest" so main
      * keeps tracking stable; the beta workflow rewrites this to "beta" because
@@ -37,7 +37,7 @@ final class UpdateChecker {
     private static final String API_LATEST = "https://api.github.com/repos/" + REPO
             + "/releases/"
             + ("latest".equals(RELEASE_TAG) ? "latest" : "tags/" + RELEASE_TAG);
-    private static final String APK_ASSET = "ChilletsLab.apk";
+    private static final String APK_ASSET = "GalaxyTimerRoot.apk";
     /** The APK is about 1 MB today; refuse anything wildly larger. */
     private static final long MAX_APK_BYTES = 32L * 1024 * 1024;
 

@@ -316,7 +316,7 @@ public class MainActivity extends Activity {
         attachShizukuListeners();
         showTab(0);
         refreshDetails();
-        addLog("Chillet's Laboratory ready");
+        addLog("Galaxy TimerRoot ready");
         maybeOfferLogBundle();
         updateAutoRootUi();
         updateUpdateUi();
@@ -560,7 +560,7 @@ public class MainActivity extends Activity {
 
         body.addView(spacer(28));
         TextView footer = new TextView(this);
-        footer.setText("Chillet's Laboratory " + versionName());
+        footer.setText("Galaxy TimerRoot " + versionName());
         footer.setTextColor(cOnSurfaceVariant);
         footer.setAlpha(0.6f);
         footer.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
@@ -686,7 +686,7 @@ public class MainActivity extends Activity {
         addSection(body, "Shizuku");
         LinearLayout shizuku = paddedCard();
         shizuku.addView(bodyText("Shizuku runs the exploit as the shell user. "
-                + "Start it from its app, then grant Chillet's Laboratory access here."));
+                + "Start it from its app, then grant Galaxy TimerRoot access here."));
         shizuku.addView(spacer(14));
         shizuku.addView(compactButton("Check & grant access", v -> showShizuku()));
         body.addView(shizuku);
@@ -735,8 +735,8 @@ public class MainActivity extends Activity {
                 v -> useAutoSamsungMode()));
         body.addView(spacer(12));
         body.addView(hintCard("Samsung mode is selected automatically on "
-                + "Samsung devices. It is pinned to the diabl0w/KernelSU "
-                + "Samsung build: the app bundles that ksud, clears the DEFEX "
+                + "Samsung devices. It uses the manager and bundled ksud "
+                + "paired with the exact firmware profile, clears the DEFEX "
                 + "creds hash and execs ksud through a KDP-safe mount. A "
                 + "different KernelSU manager is rejected. Turn it off to use "
                 + "the generic profile on a Samsung device, or on to try the "
@@ -838,7 +838,7 @@ public class MainActivity extends Activity {
         body.addView(spacer(12));
         body.addView(hintCard("KernelSU's module init forces SELinux back to "
                 + "Enforcing about half a second after it late-loads, which "
-                + "overwrites the exploit's own write. With this on, Chillet's Laboratory "
+                + "overwrites the exploit's own write. With this on, Galaxy TimerRoot "
                 + "runs setenforce 0 through su and confirms it afterwards. "
                 + "Turn it off to leave the kernel at whatever state KernelSU "
                 + "settles on; the exploit's own permissive write still happens. "
@@ -899,7 +899,7 @@ public class MainActivity extends Activity {
 
         addSection(body, "Logs");
         LinearLayout logsCard = paddedCard();
-        logsCard.addView(bodyText("Chillet's Laboratory keeps every log it writes on the"
+        logsCard.addView(bodyText("Galaxy TimerRoot keeps every log it writes on the"
                 + " phone. \"Export logs\" packs them into one zip to attach to a"
                 + " GitHub issue, which is how a broken kernel profile or a failed"
                 + " boot gets looked at."));
@@ -942,7 +942,7 @@ public class MainActivity extends Activity {
     }
 
     private void buildAboutSettings(LinearLayout body) {
-        addSection(body, "Chillet's Laboratory");
+        addSection(body, "Galaxy TimerRoot");
         LinearLayout info = card();
         addRow(info, "VERSION", versionName(), true);
         addRow(info, "PACKAGE", getPackageName(), true);
@@ -1179,7 +1179,7 @@ public class MainActivity extends Activity {
         LinearLayout header = new LinearLayout(this);
         header.setOrientation(LinearLayout.VERTICAL);
         AppTitleView name = new AppTitleView(this);
-        name.setText("Chillet's Laboratory");
+        name.setText("Galaxy TimerRoot");
         name.setTextSize(TypedValue.COMPLEX_UNIT_SP, 34);
         TextView sub = new TextView(this);
         sub.setText(subtitle);
@@ -2303,7 +2303,7 @@ public class MainActivity extends Activity {
             toast("Install Shizuku first");
             new MaterialAlertDialogBuilder(this)
                     .setTitle("Shizuku is not installed")
-                    .setMessage("Chillet's Laboratory runs the exploit through Shizuku, and"
+                    .setMessage("Galaxy TimerRoot runs the exploit through Shizuku, and"
                             + " Shizuku is not on this device.\n\n"
                             + "Install it from github.com/RikkaApps/Shizuku/"
                             + "releases, open it once and give it"
@@ -2367,7 +2367,7 @@ public class MainActivity extends Activity {
      * Asks Shizuku to push its binder again, without the user leaving the app.
      *
      * The server pushes the binder when a pid it has not pushed to before goes
-     * foreground - once per pid. Chillet's Laboratory started the server while it was
+     * foreground - once per pid. Galaxy TimerRoot started the server while it was
      * already in front, so its own pid never made that transition. Leaving and
      * returning would make one, but Android blocks a backgrounded app from
      * bringing itself back (startActivity, moveTaskToFront and an alarm's
@@ -2408,10 +2408,10 @@ public class MainActivity extends Activity {
         dismissRoundTripDialog();
         roundTripDialog = new MaterialAlertDialogBuilder(this)
                 .setTitle("Shizuku is running")
-                .setMessage("Shizuku has started but has not handed Chillet's Laboratory"
+                .setMessage("Shizuku has started but has not handed Galaxy TimerRoot"
                         + " access yet, and the automatic reconnect did not"
                         + " take.\n\n"
-                        + "Leave Chillet's Laboratory and come back once - home, then the"
+                        + "Leave Galaxy TimerRoot and come back once - home, then the"
                         + " app icon or Recents - and it connects on its own:"
                         + " no permission tap, no Shizuku app."
                         + "\n\nThis happens once per start, not on every use.")
@@ -2508,14 +2508,14 @@ public class MainActivity extends Activity {
                 .append("2. use Start via wireless debugging (or pair over USB)\n")
                 .append("3. come back here and press the button again");
         if (result != null && result.needsAuthorization) {
-            message.append("\n\nChillet's Laboratory also has an ADB key waiting to be"
+            message.append("\n\nGalaxy TimerRoot also has an ADB key waiting to be"
                     + " authorized: it can only be approved from a computer"
                     + " (adb devices) or from the prompt the device shows on"
                     + " its own after a reboot.");
         }
         if (result != null && result.noPath) {
             message.append("\n\n").append(
-                    "Once Chillet's Laboratory has a root shell or KernelSU, Settings ->"
+                    "Once Galaxy TimerRoot has a root shell or KernelSU, Settings ->"
                             + " Install channel makes this button start Shizuku"
                             + " by itself with no app switch.");
         }
@@ -3072,10 +3072,10 @@ public class MainActivity extends Activity {
         String message;
         if (effectiveSamsungMode()) {
             message = "Runs the Samsung DEFEX/KDP chain once.\n\n"
-                    + "- Requires the diabl0w/KernelSU Samsung build\n"
+                    + "- Requires the manager paired with this firmware profile\n"
                     + "- Clears the child's DEFEX creds_fast_hash entry\n"
                     + "- Moves the worker to u:r:init:s0 and late-loads the bundled"
-                    + " diabl0w/KernelSU ksud through a private logcat bind mount\n"
+                    + " ksud through a private logcat bind mount\n"
                     + "- SELinux is left to ksud's own restore\n"
                     + "- On a failed attempt the process is parked until you reboot\n"
                     + "- Do not use the device while it runs";
@@ -3494,7 +3494,7 @@ public class MainActivity extends Activity {
             String problem = AutoRoot.samsungManagerProblem(this);
             if (problem != null) {
                 addLog(problem);
-                toast("Samsung mode needs the diabl0w/KernelSU Samsung build");
+                toast(problem);
             }
             if (!AutoRoot.isSamsungDevice()) {
                 toast("Samsung mode needs a matching Samsung kernel profile");
@@ -4521,7 +4521,7 @@ public class MainActivity extends Activity {
                         + "start as they would on a real boot\n"
                         + "- Every app closes and the lock screen comes back; "
                         + "it takes about a minute\n"
-                        + "- Chillet's Laboratory is killed while it runs, so this screen "
+                        + "- Galaxy TimerRoot is killed while it runs, so this screen "
                         + "will disappear\n\n"
                         + "Requires KernelSU 3.x for the 'ksud soft-reboot' "
                         + "subcommand.")
@@ -4533,7 +4533,7 @@ public class MainActivity extends Activity {
     /**
      * Stores the user's choice for the post-KernelSU SELinux re-apply. The
      * exploit's own permissive write is unaffected; only the {@code setenforce
-     * 0} that Chillet's Laboratory repeats through su is skipped.
+     * 0} that Galaxy TimerRoot repeats through su is skipped.
      */
     private void applyKeepPermissive(boolean enabled) {
         AutoRoot.setKeepPermissiveEnabled(this, enabled);
@@ -4804,7 +4804,7 @@ public class MainActivity extends Activity {
                                 + "1. Get a root shell (or just press Install channel)\n"
                                 + "2. Install channel clears SELinux and pins a "
                                 + "persistent localhost ADB port\n"
-                                + "3. Authorize the Chillet's Laboratory ADB key once (tap Always allow)\n"
+                                + "3. Authorize the Galaxy TimerRoot ADB key once (tap Always allow)\n"
                                 + "4. Reboot\n\n"
                                 + "After that every boot is automatic as soon as the "
                                 + "device is unlocked - Shizuku is started early at the "
@@ -5200,7 +5200,7 @@ public class MainActivity extends Activity {
             Intent send = new Intent(Intent.ACTION_SEND);
             send.setType("application/zip");
             send.putExtra(Intent.EXTRA_STREAM, stream);
-            send.putExtra(Intent.EXTRA_SUBJECT, "Chillet's Laboratory log bundle");
+            send.putExtra(Intent.EXTRA_SUBJECT, "Galaxy TimerRoot log bundle");
             send.setClipData(ClipData.newRawUri("bundle", stream));
             send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
             startActivity(Intent.createChooser(send, "Share the log bundle"));
@@ -5313,7 +5313,7 @@ public class MainActivity extends Activity {
         try {
             ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
             if (cm != null) {
-                cm.setPrimaryClip(ClipData.newPlainText("Chillet's Laboratory", logText.getText()));
+                cm.setPrimaryClip(ClipData.newPlainText("Galaxy TimerRoot", logText.getText()));
                 addLog("log copied");
             }
         } catch (Throwable t) {

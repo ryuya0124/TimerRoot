@@ -240,9 +240,10 @@ final class ProfileRules {
                 return "samsung profile without defex_creds_hash";
             }
             String pkg = f.get("samsung_package");
-            if (!"me.weishu.kernelsu".equals(pkg)) {
+            if (!"me.weishu.kernelsu".equals(pkg)
+                    && !"com.rifsxd.ksunext".equals(pkg)) {
                 return "samsung profile targets " + (pkg == null ? "no manager" : pkg)
-                        + "; Samsung mode requires me.weishu.kernelsu";
+                        + "; unsupported Samsung manager";
             }
         }
         return null;

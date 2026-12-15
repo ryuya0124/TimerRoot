@@ -18,7 +18,7 @@ import java.util.concurrent.TimeUnit;
  * network going away. Two paths remain, and this class tries them in order:
  *
  * <ul>
- * <li><b>adb</b> - 127.0.0.1:persist.adb.tcp.port with the Chillet's Laboratory key.
+ * <li><b>adb</b> - 127.0.0.1:persist.adb.tcp.port with the Galaxy TimerRoot key.
  * That is the same channel {@link AutoRootService} uses at boot and needs the
  * auto-root channel installed once.</li>
  * <li><b>su</b> - KernelSU's su runs the starter as uid 0, which is Shizuku's
@@ -195,7 +195,7 @@ final class ShizukuStarter {
             /*
              * A refused key means adbd is there and only needs one approval.
              * Trying root instead would start the server while hiding the fact
-             * that the Chillet's Laboratory key is still unwritten, which is the state the
+             * that the Galaxy TimerRoot key is still unwritten, which is the state the
              * boot path depends on.
              */
             if (adb.started || adb.needsAuthorization || !allowSu) {
@@ -207,7 +207,7 @@ final class ShizukuStarter {
             }
             if (adb.noPath && su.noPath) {
                 return new Result(false, false, true, "-", "",
-                        "No path to start Shizuku: the Chillet's Laboratory ADB channel is not"
+                        "No path to start Shizuku: the Galaxy TimerRoot ADB channel is not"
                                 + " installed and there is no root");
             }
             return su.noPath ? adb : su;
@@ -236,7 +236,7 @@ final class ShizukuStarter {
             String output = result.output == null ? "" : result.output.trim();
             if (result.needsAuthorization) {
                 return new Result(false, true, false, "adb", output,
-                        "the Chillet's Laboratory ADB key is not authorized yet - connect it"
+                        "the Galaxy TimerRoot ADB key is not authorized yet - connect it"
                                 + " once from a computer or tap Allow on the device");
             }
             if (pidLine(output) != null) {
@@ -306,7 +306,7 @@ final class ShizukuStarter {
                     || text.contains("inaccessible")) {
                 return new Result(false, false, true, "su", text,
                         "su is not available (is KernelSU installed and"
-                                + " Chillet's Laboratory authorized?)");
+                                + " Galaxy TimerRoot authorized?)");
             }
             return new Result(false, false, false, "su", text,
                     "su: " + (text.length() > 200

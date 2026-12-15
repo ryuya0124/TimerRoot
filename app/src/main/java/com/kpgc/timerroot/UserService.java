@@ -102,6 +102,9 @@ public class UserService extends IUserService.Stub {
     static final int MAX_CONF_BYTES = 16384;
     /** Staged diabl0w/KernelSU ksud bundled in the APK for the Samsung chain. */
     private static final String SAMSUNG_ASSET = "assets/samsung/libksud.so";
+    private static final String S948Q_NEXT_ASSET = "assets/samsung/libksud-next.so";
+    private static final String S948Q_NEXT_SHA256 =
+            "fa15ff4226cf972396810f7d2d949c817b9dc459e2cf12793cc7a161c0f58c59";
     private static final String WORK_DIR = "/data/local/tmp/w";
     private static final String KSUD = WORK_DIR + "/ksud";
     private static final String SU_CMD = "/data/local/tmp/timer-root-cmd.sh";
@@ -578,7 +581,8 @@ public class UserService extends IUserService.Stub {
      * failure here must not fail the generic install.
      */
     private static boolean extractSamsungKsud(ZipFile zf) {
-        ZipEntry entry = zf.getEntry(SAMSUNG_ASSET);
+        ZipEntry entry = zf.getEntry(AutoRoot.usesS948QNextBackend()
+                ? S948Q_NEXT_ASSET : SAMSUNG_ASSET);
         if (entry == null) {
             return false;
         }
@@ -591,6 +595,14 @@ public class UserService extends IUserService.Stub {
             // Rename over the old copy: a parked exploit may still be
             // executing it, and writing in place would fail with ETXTBSY.
             copyAsset(zf, entry, KSUD);
+            if (AutoRoot.usesS948QNextBackend()
+                    && !S948Q_NEXT_SHA256.equals(sha256Hex(new File(KSUD)))) {
+                // Fail closed: never launch an unknown backend via the KDP path.
+                //noinspection ResultOfMethodCallIgnored
+                new File(KSUD).delete();
+                Log.e(TAG, "S948Q KernelSU-Next backend hash mismatch");
+                return false;
+            }
             Log.i(TAG, "staged Samsung ksud at " + KSUD);
             return true;
         } catch (Throwable t) {
@@ -616,7 +628,9 @@ public class UserService extends IUserService.Stub {
 
     /** True when the ksud copy is present; re-stages from the APK if not. */
     private boolean ensureSamsungKsud() {
-        if (new File(KSUD).isFile()) {
+        if (new File(KSUD).isFile()
+                && (!AutoRoot.usesS948QNextBackend()
+                    || S948Q_NEXT_SHA256.equals(sha256Hex(new File(KSUD))))) {
             return true;
         }
         android.content.Context context = serviceContext;
@@ -2052,7 +2066,9 @@ public class UserService extends IUserService.Stub {
             // manager-discovery "version=ksud..." line the generic log has.
             if (execOutTimeout("grep -m1 '^kernelsu ' /proc/modules", 3000)
                     .contains("kernelsu")) {
-                ksud = "bundled diabl0w/KernelSU ksud";
+                ksud = AutoRoot.usesS948QNextBackend()
+                        ? "bundled KernelSU-Next ksud"
+                        : "bundled diabl0w/KernelSU ksud";
             }
         } else {
             Matcher m = Pattern.compile("version=(ksud[^\\n]*)").matcher(readLog());
