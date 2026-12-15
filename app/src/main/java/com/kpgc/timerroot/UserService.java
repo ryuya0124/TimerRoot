@@ -110,8 +110,11 @@ public class UserService extends IUserService.Stub {
     private static final String S948Q_KSU_SHA256 =
             "ab76887f0e45cf68ed886897950493fad6a131693820eec55f6c58ebc355fe95";
     private static final String BZK6_BIN = "/data/local/tmp/timer-bzk6-probe";
-    private static final String BZK6_HELPER = "/data/local/tmp/ksu-install.sh";
-    private static final String BZK6_LOADER = "/data/local/tmp/ksud-s25u-kdp";
+    private static final String BZK6_HELPER = "/data/local/tmp/timer-dfroot-handoff.sh";
+    private static final String BZK6_DFROOT_MODULE =
+            "/data/local/tmp/timer-dfroot-android16-6.12.ko";
+    private static final String BZK6_DFROOT_SHA256 =
+            "236b82afee477091542a6334ac79a635a1f46374ec447b763f6648998370ed1c";
     private static final String BZK6_MANAGER = "/data/local/tmp/timer-bzk6-manager";
     private static final String BZK6_LOG = "/data/local/tmp/timer-bzk6-app.log";
     private static final String BZK6_KERNEL =
@@ -703,28 +706,32 @@ public class UserService extends IUserService.Stub {
         String problem = bzk6IdentityProblem();
         if (problem != null) return problem;
         if (suActiveOnce()) return "KernelSU is active; reboot before changing the BZK6 backend";
-        String asset = AutoRoot.SAMSUNG_MANAGER_PACKAGE.equals(managerPackage)
-                ? S948Q_KSU_ASSET : S948Q_NEXT_ASSET;
-        String expected = AutoRoot.SAMSUNG_MANAGER_PACKAGE.equals(managerPackage)
-                ? S948Q_KSU_SHA256 : S948Q_NEXT_SHA256;
+        try {
+            android.content.Context context = serviceContext;
+            if (context == null || context.getPackageManager()
+                    .getPackageInfo("df.root", 0).getLongVersionCode() != 410)
+                return "DFRoot 4.7-galaxy.3 is required for the BZK6 handoff";
+        } catch (Throwable t) {
+            return "DFRoot 4.7-galaxy.3 is required for the BZK6 handoff";
+        }
         try (ZipFile zf = new ZipFile(apkPath)) {
             ZipEntry binary = zf.getEntry("assets/bzk6/timer-bzk6-probe");
-            ZipEntry helper = zf.getEntry("assets/bzk6/ksu-install.sh");
-            ZipEntry loader = zf.getEntry(asset);
-            if (binary == null || helper == null || loader == null)
+            ZipEntry helper = zf.getEntry("assets/bzk6/dfroot-handoff.sh");
+            ZipEntry module = zf.getEntry("assets/bzk6/dfroot-android16-6.12.ko");
+            if (binary == null || helper == null || module == null)
                 return "BZK6 assets missing from APK";
             copyAsset(zf, binary, BZK6_BIN);
             copyAsset(zf, helper, BZK6_HELPER);
-            copyAsset(zf, loader, BZK6_LOADER);
-            if (!expected.equals(sha256Hex(new File(BZK6_LOADER))))
-                return "BZK6 backend hash mismatch";
+            copyAsset(zf, module, BZK6_DFROOT_MODULE);
+            if (!BZK6_DFROOT_SHA256.equals(sha256Hex(new File(BZK6_DFROOT_MODULE))))
+                return "BZK6 DFRoot module hash mismatch";
             File marker = new File(BZK6_MANAGER + ".new");
             try (FileOutputStream out = new FileOutputStream(marker)) {
                 out.write((managerPackage + "\n").getBytes(StandardCharsets.US_ASCII));
             }
             Os.chmod(marker.getAbsolutePath(), 0644);
             Os.rename(marker.getAbsolutePath(), BZK6_MANAGER);
-            return "installed BZK6 workqueue backend for " + managerPackage;
+            return "staged BZK6 DFRoot handoff for " + managerPackage;
         } catch (Throwable t) {
             Log.e(TAG, "BZK6 preparation failed", t);
             return "BZK6 preparation failed: " + t;
@@ -755,12 +762,10 @@ public class UserService extends IUserService.Stub {
         if (bzk6Process != null && bzk6Process.isAlive())
             return "root shell failed: BZK6 attempt already running in this boot";
         if (!new File(BZK6_BIN).canExecute() || !new File(BZK6_HELPER).isFile()
-                || !new File(BZK6_LOADER).isFile())
+                || !new File(BZK6_DFROOT_MODULE).isFile())
             return "root shell failed: BZK6 assets not prepared";
-        String expected = AutoRoot.SAMSUNG_MANAGER_PACKAGE.equals(managerPackage)
-                ? S948Q_KSU_SHA256 : S948Q_NEXT_SHA256;
-        if (!expected.equals(sha256Hex(new File(BZK6_LOADER))))
-            return "root shell failed: BZK6 backend hash mismatch";
+        if (!BZK6_DFROOT_SHA256.equals(sha256Hex(new File(BZK6_DFROOT_MODULE))))
+            return "root shell failed: BZK6 DFRoot module hash mismatch";
         try (RandomAccessFile marker = new RandomAccessFile(BZK6_MANAGER, "r")) {
             byte[] value = new byte[(int) Math.min(128, marker.length())];
             marker.readFully(value);
@@ -778,15 +783,18 @@ public class UserService extends IUserService.Stub {
             long deadline = System.currentTimeMillis() + 180_000;
             while (System.currentTimeMillis() < deadline) {
                 Thread.sleep(2_000);
-                if (suActiveOnce())
-                    return "root shell ready; KernelSU active (BZK6 workqueue)\n"
-                            + bzk6LogTail();
-                if (!bzk6Process.isAlive()) break;
                 String tail = bzk6LogTail();
+                // A live driver can appear before the native parent restores
+                // its temporary kernel byte and redirected pipe. Starting
+                // SusFS or modules at that point increases workqueue traffic.
+                if (tail.contains("KERNELSU_PROOF_VALIDATED") && suActiveOnce())
+                    return "root shell ready; KernelSU active (BZK6 workqueue)\n"
+                            + tail;
+                if (!bzk6Process.isAlive()) break;
                 if (tail.contains("KERNELSU_MISSING") ||
                         tail.contains("umh critical state not committed")) break;
             }
-            if (suActiveOnce())
+            if (bzk6LogTail().contains("KERNELSU_PROOF_VALIDATED") && suActiveOnce())
                 return "root shell ready; KernelSU active (BZK6 workqueue)\n"
                         + bzk6LogTail();
             return "root shell failed\n" + bzk6LogTail();

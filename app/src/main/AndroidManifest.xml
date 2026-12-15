@@ -21,6 +21,7 @@
         <package android:name="me.weishu.kernelsu.pr" />
         <package android:name="com.rifsxd.ksunext" />
         <package android:name="com.sukisu.ultra" />
+        <package android:name="df.root" />
     </queries>
 
     <application

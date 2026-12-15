@@ -24,7 +24,8 @@ def bzk6Assets = layout.buildDirectory.dir('generated/bzk6-assets')
 def syncBzk6Assets = tasks.register('syncBzk6Assets', Sync) {
     dependsOn buildBzk6Timer
     from(rootProject.file('experiments/bzk6-workqueue')) {
-        include 'timer-bzk6-probe', 'ksu-install.sh'
+        include 'timer-bzk6-probe', 'dfroot-handoff.sh',
+                'dfroot-android16-6.12.ko', 'LICENSE.dfroot'
     }
     into bzk6Assets.map { it.dir('bzk6') }
 }

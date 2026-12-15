@@ -1,13 +1,16 @@
 # BZK6 workqueue experiment
 
 This is an isolated native experiment for `SM-S948Q` build
-`S948QOPS1BZK6`. It is **not** an APK asset and the installed app cannot
-execute it. The generic `umhpipe` mode returns 78 before the UAF.
+`S948QOPS1BZK6`. Its binary is packaged in the APK, but BZK6 execution is
+blocked in the installed app after a worklist race panic. The packaged native
+binary also returns 78 for every `umhpipe` mode before the UAF. Rebuilding
+with `TIMERROOT_UNSAFE_WORKLIST_EXPERIMENT` is required for isolated research.
 `umhread` changes its own kernel pipe pointer through the timer UAF, reads
 the workqueue chain, then parks; it must be followed by a normal device
 reboot. `umhproof` is a separate root proof path that does not load a
-KernelSU backend. `umhpipe-ksu` stages the paired official KernelSU backend
-through `ksu-install.sh`; it must only be run on the verified BZK6 build.
+KernelSU backend. The historical `umhpipe-ksu` runs used `ksu-install.sh`;
+the current candidate stages DFRoot's module and bootstrap through
+`dfroot-handoff.sh`. Neither is cleared for another physical run.
 
 `timer.c` is adapted from the MIT-licensed
 [SM-S936B CVE-2026-98260 implementation](https://github.com/k-o-n-t-o-r/sm-s936b-cve-2026-98260)
@@ -205,7 +208,7 @@ route remains rejected; no live kernel code or rodata was patched.
 
 ## DFRoot handoff audit
 
-The current TimerRoot `ksu-install.sh` is not DFRoot's post-execution chain.
+The historical TimerRoot `ksu-install.sh` is not DFRoot's post-execution chain.
 It stages a daemon and invokes `late-load` directly through an isolated bind
 mount. DFRoot's `exp.c` instead arranges for init to execute
 `/vendor/bin/insmod` on its KMI-matched module. `lkm/dfroot.c` patches the
@@ -224,3 +227,12 @@ staged assets. That downstream correction alone cannot remove TimerRoot's
 preceding unlocked worklist insertion race. Keep the BZK6 app gate closed
 until the kernel handoff mechanism itself is redesigned and physically
 validated.
+
+The new, untested candidate packages the exact `android16-6.12` DFRoot module
+and calls the installed DFRoot 4.7-galaxy.3 bootstrap after the UID 0 handoff.
+It checks the module hash and requires TimerRoot and DFRoot to select the same
+manager. It uses a private bind mount over a vendor library for `insmod` and
+does not write a partition. The module's corresponding source and GPL-2.0
+license are in this directory; they were copied from DFRoot commit
+`3a26b2f6325bef263bf7f3cb3816d9c56853543f`. The app gate remains
+closed because the worklist insertion can still corrupt unrelated work.
