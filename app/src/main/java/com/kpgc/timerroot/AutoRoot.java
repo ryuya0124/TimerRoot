@@ -75,6 +75,8 @@ final class AutoRoot {
      * distinguished from the automatic vendor detection.
      */
     static final String KEY_SAMSUNG_MODE = "samsung_mode";
+    static final String KEY_S948Q_MANAGER = "s948q_manager";
+    static final String KEY_SUSFS_ENABLED = "susfs_enabled";
     /**
      * Pinned kernel profile ("dirty/x.conf", "samsung/y.conf", or ""), used
      * when the kernel cannot be identified from uname -r alone.
@@ -230,8 +232,31 @@ final class AutoRoot {
     static final String SAMSUNG_MANAGER_PACKAGE = "me.weishu.kernelsu";
     static final String S948Q_NEXT_MANAGER_PACKAGE = "com.rifsxd.ksunext";
 
-    /** The Next backend is paired only with the inspected Japanese firmware. */
-    static boolean usesS948QNextBackend() {
+    static String s948qManager(Context context) {
+        String selected = prefs(context).getString(KEY_S948Q_MANAGER,
+                S948Q_NEXT_MANAGER_PACKAGE);
+        return SAMSUNG_MANAGER_PACKAGE.equals(selected)
+                ? SAMSUNG_MANAGER_PACKAGE : S948Q_NEXT_MANAGER_PACKAGE;
+    }
+
+    static void setS948qManager(Context context, String packageName) {
+        if (!SAMSUNG_MANAGER_PACKAGE.equals(packageName)
+                && !S948Q_NEXT_MANAGER_PACKAGE.equals(packageName)) {
+            throw new IllegalArgumentException("unsupported manager " + packageName);
+        }
+        prefs(context).edit().putString(KEY_S948Q_MANAGER, packageName).apply();
+    }
+
+    static boolean susfsEnabled(Context context) {
+        return prefs(context).getBoolean(KEY_SUSFS_ENABLED, true);
+    }
+
+    static void setSusfsEnabled(Context context, boolean enabled) {
+        prefs(context).edit().putBoolean(KEY_SUSFS_ENABLED, enabled).apply();
+    }
+
+    /** Both reviewed Galaxy backends are limited to this exact firmware. */
+    static boolean isS948QBzk6() {
         return "SM-S948Q".equals(Build.MODEL)
                 && "S948QOPS1BZK6".equals(Build.VERSION.INCREMENTAL);
     }
@@ -257,22 +282,8 @@ final class AutoRoot {
      */
     static String samsungManagerProblem(Context context) {
         PackageManager pm = context.getPackageManager();
-        if (usesS948QNextBackend()) {
-            try {
-                PackageInfo next = pm.getPackageInfo(S948Q_NEXT_MANAGER_PACKAGE, 0);
-                String version = next.versionName;
-                long code = next.getLongVersionCode();
-                if ((code == 33763 || code == 33764)
-                        && version != null && version.startsWith("v3.4.")) {
-                    return null;
-                }
-                return "This firmware needs KernelSU-Next manager 33763 or"
-                        + " 33764 with the bundled Samsung backend; installed: "
-                        + (version == null ? "unknown" : version) + " (" + code + ")";
-            } catch (PackageManager.NameNotFoundException e) {
-                return "This firmware needs the KernelSU-Next manager ("
-                        + S948Q_NEXT_MANAGER_PACKAGE + ")";
-            }
+        if (isS948QBzk6()) {
+            return GalaxyBackendPolicy.problem(context, s948qManager(context));
         }
         PackageInfo required = null;
         try {

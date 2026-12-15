@@ -1,6 +1,5 @@
 package com.kpgc.timerroot;
 
-import android.app.Activity;
 import android.app.AlertDialog;
 import android.app.NotificationManager;
 import android.content.ComponentName;
@@ -38,6 +37,9 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import androidx.compose.ui.platform.ComposeView;
+import androidx.activity.ComponentActivity;
+
 import com.google.android.material.bottomnavigation.BottomNavigationView;
 import com.google.android.material.button.MaterialButton;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
@@ -65,7 +67,7 @@ import rikka.shizuku.Shizuku;
  * read /sys/kernel/tracing), so it runs through a Shizuku user service that
  * Shizuku starts as the shell user (uid 2000, u:r:shell:s0).
  */
-public class MainActivity extends Activity {
+public class MainActivity extends ComponentActivity {
 
     private static final String TAG = "ChilletLab";
     private static final int REQUEST_CODE = 1001;
@@ -77,7 +79,7 @@ public class MainActivity extends Activity {
      * call site, cred layout and task offsets are all different.
      */
     static final String TIMER_URL =
-            "https://github.com/MVN123123123123123/chillets-laboratory/releases/download/bingchiling/timer";
+            "https://github.com/ryuya0124/TimerRoot/releases/latest/download/timer";
     private static final String TIMER_TARGET = "target=lynx";
 
     /**
@@ -143,6 +145,10 @@ public class MainActivity extends Activity {
     private LinearLayout statusCard;
     private TextView statusTitle;
     private TextView statusSubtitle;
+    private ComposeView galaxyOverlay;
+    private MaterialButton galaxyReturnButton;
+    private volatile boolean susfsChecked;
+    private volatile boolean susfsActive;
     private TextView statusBadge;
     private TextView detailModel;
     private TextView detailMode;
@@ -223,6 +229,7 @@ public class MainActivity extends Activity {
             binding = false;
             addLog("user service connected");
             refreshDetails();
+            if (SusfsSupport.supported()) checkSusfsStatus();
             maybeAutoRefreshBeta();
             loadBackups();
             /*
@@ -295,6 +302,7 @@ public class MainActivity extends Activity {
         root.addView(settingsPage, fill);
 
         BottomNavigationView bottom = buildBottomNav();
+        bottom.setVisibility(View.GONE);
         FrameLayout.LayoutParams barParams = new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT,
                 Gravity.BOTTOM);
@@ -312,13 +320,58 @@ public class MainActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT));
 
+        galaxyOverlay = new ComposeView(this);
+        root.addView(galaxyOverlay, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT));
+        galaxyReturnButton = compactButton("Galaxy home", v -> showGalaxyHome());
+        FrameLayout.LayoutParams returnParams = new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.TOP | Gravity.END);
+        returnParams.setMargins(dp(12), dp(12), dp(12), 0);
+        galaxyReturnButton.setVisibility(View.GONE);
+        root.addView(galaxyReturnButton, returnParams);
+
         setContentView(root);
+        GalaxyHomeUi.attach(galaxyOverlay, new GalaxyHomeUi.Actions() {
+            @Override public void root() {
+                confirmRoot();
+            }
+            @Override public void stop() { stopRoot(); }
+            @Override public void shizuku() { showShizuku(); }
+            @Override public void prepare() { MainActivity.this.prepare(); }
+            @Override public void samsung(boolean enabled) { applySamsungMode(enabled); }
+            @Override public void manager(String packageName) {
+                AutoRoot.setS948qManager(MainActivity.this, packageName);
+                applySamsungModeToService();
+                loadProfileCatalog(null);
+                if ("active".equals(ksu)) {
+                    toast("Full device reboot required before changing KernelSU manager");
+                }
+                publishGalaxyUi();
+            }
+            @Override public void susfs(boolean enabled) {
+                AutoRoot.setSusfsEnabled(MainActivity.this, enabled);
+                publishGalaxyUi();
+            }
+            @Override public void checkSusfs() { checkSusfsStatus(); }
+            @Override public void activateSusfs() { MainActivity.this.activateSusfs(); }
+            @Override public void reboot() { MainActivity.this.reboot(); }
+            @Override public void advanced() {
+                galaxyOverlay.setVisibility(View.GONE);
+                galaxyReturnButton.setVisibility(View.VISIBLE);
+                if (nav != null) nav.setVisibility(View.VISIBLE);
+                showTab(0);
+            }
+        });
         attachShizukuListeners();
         showTab(0);
         refreshDetails();
         addLog("Galaxy TimerRoot ready");
         maybeOfferLogBundle();
         updateAutoRootUi();
+        publishGalaxyUi();
         updateUpdateUi();
         maybeAutoCheckUpdates();
         if (AUTO_REFRESH_BETA) {
@@ -1067,6 +1120,11 @@ public class MainActivity extends Activity {
      */
     @Override
     public void onBackPressed() {
+        if (galaxyOverlay != null && galaxyOverlay.getVisibility() != View.VISIBLE
+                && (pickerHost == null || pickerHost.getVisibility() != View.VISIBLE)) {
+            showGalaxyHome();
+            return;
+        }
         if (pickerHost == null || pickerHost.getVisibility() != View.VISIBLE) {
             super.onBackPressed();
             return;
@@ -2210,6 +2268,71 @@ public class MainActivity extends Activity {
             styleStatus(cOnSurface, cOnSurfaceVariant);
             styleBadge("?", cOnSurfaceVariant, cSurfaceContainerHighest);
         }
+        publishGalaxyUi();
+    }
+
+    private void showGalaxyHome() {
+        if (galaxyOverlay != null) galaxyOverlay.setVisibility(View.VISIBLE);
+        if (galaxyReturnButton != null) galaxyReturnButton.setVisibility(View.GONE);
+        if (nav != null) nav.setVisibility(View.GONE);
+        publishGalaxyUi();
+    }
+
+    /** Mirrors the existing service state into the Kotlin Material 3 screen. */
+    private void publishGalaxyUi() {
+        if (galaxyOverlay == null || statusTitle == null || statusSubtitle == null) return;
+        KernelProfiles.Catalog catalog = profileCatalog;
+        KernelProfiles.Profile profile = catalog == null ? null
+                : (catalog.selected() != null ? catalog.selected() : catalog.automatic());
+        boolean galaxy = AutoRoot.isS948QBzk6();
+        GalaxyHomeUi.update(statusTitle.getText().toString(),
+                statusSubtitle.getText().toString(),
+                logText == null ? "" : logText.getText().toString(),
+                effectiveSamsungMode(), bound && safePing(),
+                profile != null && profile.matchesKernel, false,
+                AutoRoot.isEnabled(this), galaxy, AutoRoot.s948qManager(this),
+                managerSummary(GalaxyBackendPolicy.inspect(this,
+                        GalaxyBackendPolicy.NEXT)),
+                managerSummary(GalaxyBackendPolicy.inspect(this,
+                        GalaxyBackendPolicy.OFFICIAL)),
+                AutoRoot.susfsEnabled(this), susfsChecked, susfsActive);
+    }
+
+    private static String managerSummary(GalaxyBackendPolicy.Status status) {
+        if (status.getInstalledCode() == 0) return "Not installed";
+        return status.getInstalledVersion() + " (" + status.getInstalledCode() + ")"
+                + (status.getCompatible() ? " · compatible" : " · unsupported version");
+    }
+
+    private void checkSusfsStatus() {
+        if (!SusfsSupport.supported()) return;
+        new Thread(() -> {
+            try {
+                susfsActive = SusfsSupport.readActive(this, service);
+                susfsChecked = true;
+            } catch (Throwable t) {
+                susfsActive = false;
+                susfsChecked = false;
+                addLog("SusFS status unavailable: " + t.getMessage());
+            }
+            ui.post(this::publishGalaxyUi);
+        }).start();
+    }
+
+    private void activateSusfs() {
+        if (!AutoRoot.susfsEnabled(this) || !SusfsSupport.supported()
+                || !susfsChecked
+                || susfsActive) return;
+        new Thread(() -> {
+            try {
+                addLog(SusfsSupport.activate(this, service));
+            } catch (Throwable t) {
+                addLog("SusFS activation needs attention: " + t.getMessage());
+            }
+            susfsActive = SusfsSupport.isActive(this, service);
+            susfsChecked = true;
+            ui.post(this::publishGalaxyUi);
+        }).start();
     }
 
     /** Status card text tones; the failure helper uses the error roles. */
@@ -2240,6 +2363,7 @@ public class MainActivity extends Activity {
             statusSubtitle.setTextColor(cOnErrorContainer);
         }
         styleBadge("!", cOnErrorContainer, cError);
+        publishGalaxyUi();
     }
 
     private boolean safePing() {
@@ -2552,15 +2676,9 @@ public class MainActivity extends Activity {
         toast("Preparing...");
         new Thread(() -> {
             try {
-                final String result = service.installForce(getPackageCodePath());
-                addLog(result);
-                if (result.startsWith("installed")) {
-                    String target = service.run("target");
-                    addLog(target.trim());
-                    if (!target.contains(TIMER_TARGET)) {
-                        addLog("rejected: bundled binary is not built for this kernel");
-                    }
-                }
+                applySamsungModeToService();
+                final String result = GalaxyRootWorkflow.prepareManual(this, service,
+                        this::addLog);
                 ui.post(() -> {
                     toast(result);
                     refreshDetails();
@@ -3107,45 +3225,20 @@ public class MainActivity extends Activity {
         }
         new Thread(() -> {
             try {
-                /*
-                 * The pin travels with the mode; the service prefers the pin,
-                 * so this also seeds the endgame a chosen profile implies.
-                 */
                 applySamsungModeToService();
-                boolean samsung;
-                try {
-                    samsung = service.isSamsungMode();
-                } catch (Throwable t) {
-                    samsung = AutoRoot.isSamsungMode(this);
+                GalaxyRootWorkflow.RunResult result = GalaxyRootWorkflow.run(this,
+                        service, this::addLog);
+                if (!result.getReady()) {
+                    ui.post(() -> toast("Preparation stopped; see the log"));
+                    return;
                 }
-                if (samsung) {
-                    String problem = AutoRoot.samsungManagerProblem(this);
-                    if (problem != null) {
-                        addLog(problem);
-                        ui.post(() -> toast(problem));
-                        return;
-                    }
-                }
-                service.setSamsungMode(samsung);
-                /*
-                 * Probe the device into the latest timer debug log before the
-                 * exploit runs, so a manual run leaves the same spec behind as
-                 * an auto-root boot (kernel boot parameters, SELinux state,
-                 * resolved profile). It starts no exploit stage.
-                 */
-                try {
-                    addLog(service.captureDebugLog());
-                } catch (Throwable t) {
-                    addLog("device probe failed: " + t);
-                }
-                String out = service.openRoot();
+                boolean samsung = result.getSamsung();
+                String out = result.getOutput();
                 // Only a real uid=0 shell counts; a failed attempt parks the
                 // exploit and prints diagnostics that must not look like
                 // success. A shell left over from an earlier run (activity
                 // recreated, service still bound) is still usable.
-                rootOpen = out.startsWith("root shell ready")
-                        || out.contains("root shell already open");
-                addLog(out);
+                rootOpen = result.getRootOpen();
                 /*
                  * Classify before the UI reacts. Nothing is sent: the verdict
                  * decides whether this run is a real failure (a structural gate
@@ -3176,6 +3269,11 @@ public class MainActivity extends Activity {
                         ksu = "active";
                     }
                     addLog("Samsung chain complete");
+                    if (AutoRoot.susfsEnabled(this) && SusfsSupport.supported()) {
+                        susfsActive = GalaxyRootWorkflow.activateSusfsAfterRoot(this,
+                                service, this::addLog);
+                        susfsChecked = true;
+                    }
                     ui.post(() -> {
                         applyDetails();
                         refreshDetails();
@@ -3455,6 +3553,7 @@ public class MainActivity extends Activity {
             setToggleState(forceProfileToggle, AutoRoot.forceProfileEnabled(this));
         }
         updateLogRunStatus();
+        publishGalaxyUi();
     }
 
     /** Pushes the effective mode to the bound shell service. */
@@ -3464,6 +3563,7 @@ public class MainActivity extends Activity {
         }
         try {
             service.setSamsungMode(AutoRoot.isSamsungMode(this));
+            service.setManagerPackage(AutoRoot.s948qManager(this));
             // The selection itself lives in the app's preferences; the shell
             // service cannot read them, so the pin travels beside the mode.
             service.setProfileOverride(AutoRoot.profileOverride(this));
@@ -5352,6 +5452,7 @@ public class MainActivity extends Activity {
             if (logScroll != null) {
                 logScroll.post(() -> logScroll.fullScroll(View.FOCUS_DOWN));
             }
+            publishGalaxyUi();
         });
     }
 }

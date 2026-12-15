@@ -103,8 +103,11 @@ public class UserService extends IUserService.Stub {
     /** Staged diabl0w/KernelSU ksud bundled in the APK for the Samsung chain. */
     private static final String SAMSUNG_ASSET = "assets/samsung/libksud.so";
     private static final String S948Q_NEXT_ASSET = "assets/samsung/libksud-next.so";
+    private static final String S948Q_KSU_ASSET = "assets/samsung/libksud-kernelsu.so";
     private static final String S948Q_NEXT_SHA256 =
             "fa15ff4226cf972396810f7d2d949c817b9dc459e2cf12793cc7a161c0f58c59";
+    private static final String S948Q_KSU_SHA256 =
+            "ab76887f0e45cf68ed886897950493fad6a131693820eec55f6c58ebc355fe95";
     private static final String WORK_DIR = "/data/local/tmp/w";
     private static final String KSUD = WORK_DIR + "/ksud";
     private static final String SU_CMD = "/data/local/tmp/timer-root-cmd.sh";
@@ -148,6 +151,7 @@ public class UserService extends IUserService.Stub {
      * mismatch is logged, not refused.
      */
     private static volatile String profileOverride;
+    private static volatile String managerPackage = AutoRoot.S948Q_NEXT_MANAGER_PACKAGE;
     /**
      * The override note produced by the last successful selection, written
      * into the debug log by captureDebugLog() after it truncates the file.
@@ -220,6 +224,17 @@ public class UserService extends IUserService.Stub {
         Log.i(TAG, "force profile=" + enabled);
     }
 
+    @Override
+    public void setManagerPackage(String packageName) {
+        if (!AutoRoot.isS948QBzk6()) return;
+        if (!AutoRoot.SAMSUNG_MANAGER_PACKAGE.equals(packageName)
+                && !AutoRoot.S948Q_NEXT_MANAGER_PACKAGE.equals(packageName)) {
+            throw new IllegalArgumentException("unsupported Galaxy manager");
+        }
+        managerPackage = packageName;
+        Log.i(TAG, "Galaxy manager=" + packageName);
+    }
+
     /**
      * The endgame the service will actually run, which is not always the mode
      * stored in the app: a pinned profile wins over it. A Samsung conf needs
@@ -232,7 +247,11 @@ public class UserService extends IUserService.Stub {
         if (!TextUtils.isEmpty(pinned)) {
             File conf = resolveProfile(pinned);
             if (conf.isFile()) {
-                return ProfileRules.isSamsungProfile(readConfFields(conf));
+                Map<String, String> fields = readConfFields(conf);
+                if (!AutoRoot.isS948QBzk6()
+                        || managerPackage.equals(fields.get("samsung_package"))) {
+                    return ProfileRules.isSamsungProfile(fields);
+                }
             }
         }
         return configuredSamsungMode();
@@ -581,8 +600,16 @@ public class UserService extends IUserService.Stub {
      * failure here must not fail the generic install.
      */
     private static boolean extractSamsungKsud(ZipFile zf) {
-        ZipEntry entry = zf.getEntry(AutoRoot.usesS948QNextBackend()
-                ? S948Q_NEXT_ASSET : SAMSUNG_ASSET);
+        boolean galaxy = AutoRoot.isS948QBzk6();
+        String asset = galaxy
+                ? (AutoRoot.SAMSUNG_MANAGER_PACKAGE.equals(managerPackage)
+                    ? S948Q_KSU_ASSET : S948Q_NEXT_ASSET)
+                : SAMSUNG_ASSET;
+        String expected = galaxy
+                ? (AutoRoot.SAMSUNG_MANAGER_PACKAGE.equals(managerPackage)
+                    ? S948Q_KSU_SHA256 : S948Q_NEXT_SHA256)
+                : null;
+        ZipEntry entry = zf.getEntry(asset);
         if (entry == null) {
             return false;
         }
@@ -595,8 +622,7 @@ public class UserService extends IUserService.Stub {
             // Rename over the old copy: a parked exploit may still be
             // executing it, and writing in place would fail with ETXTBSY.
             copyAsset(zf, entry, KSUD);
-            if (AutoRoot.usesS948QNextBackend()
-                    && !S948Q_NEXT_SHA256.equals(sha256Hex(new File(KSUD)))) {
+            if (expected != null && !expected.equals(sha256Hex(new File(KSUD)))) {
                 // Fail closed: never launch an unknown backend via the KDP path.
                 //noinspection ResultOfMethodCallIgnored
                 new File(KSUD).delete();
@@ -628,9 +654,12 @@ public class UserService extends IUserService.Stub {
 
     /** True when the ksud copy is present; re-stages from the APK if not. */
     private boolean ensureSamsungKsud() {
+        String expected = AutoRoot.isS948QBzk6()
+                ? (AutoRoot.SAMSUNG_MANAGER_PACKAGE.equals(managerPackage)
+                    ? S948Q_KSU_SHA256 : S948Q_NEXT_SHA256)
+                : null;
         if (new File(KSUD).isFile()
-                && (!AutoRoot.usesS948QNextBackend()
-                    || S948Q_NEXT_SHA256.equals(sha256Hex(new File(KSUD))))) {
+                && (expected == null || expected.equals(sha256Hex(new File(KSUD))))) {
             return true;
         }
         android.content.Context context = serviceContext;
@@ -1174,12 +1203,15 @@ public class UserService extends IUserService.Stub {
             String problem = ProfileRules.pinnedProblem(conf.isFile());
             if (problem == null) {
                 Map<String, String> fields = readConfFields(conf);
-                boolean pinSamsung = ProfileRules.isSamsungProfile(fields);
-                // Compare against the stored mode, not the pin-derived one,
-                // or a pin can never disagree with itself.
-                logOverrideUse(conf, fields, release, pageSize,
-                        configuredSamsungMode());
-                return confArgFor(conf, pinSamsung);
+                if (!AutoRoot.isS948QBzk6()
+                        || managerPackage.equals(fields.get("samsung_package"))) {
+                    boolean pinSamsung = ProfileRules.isSamsungProfile(fields);
+                    // Compare against the stored mode, not the pin-derived one.
+                    logOverrideUse(conf, fields, release, pageSize,
+                            configuredSamsungMode());
+                    return confArgFor(conf, pinSamsung);
+                }
+                problem = "pinned profile targets a different Galaxy manager";
             }
             Log.w(TAG, "ignoring profile override " + pinned + ": " + problem);
             /*
@@ -1238,7 +1270,12 @@ public class UserService extends IUserService.Stub {
             File dir = entry[0].isEmpty()
                     ? new File(CONF_DIR) : new File(CONF_DIR, entry[0]);
             for (File f : listConfFiles(dir)) {
-                int rank = ProfileRules.matchRank(readConfFields(f), entry[1],
+                Map<String, String> fields = readConfFields(f);
+                if (AutoRoot.isS948QBzk6() && samsung
+                        && !managerPackage.equals(fields.get("samsung_package"))) {
+                    continue;
+                }
+                int rank = ProfileRules.matchRank(fields, entry[1],
                         release, pageSize, samsung, Build.MODEL,
                         Build.VERSION.RELEASE, Build.VERSION.SDK_INT);
                 if (rank == ProfileRules.RANK_NONE) {
@@ -1420,6 +1457,8 @@ public class UserService extends IUserService.Stub {
                         ? "" : fields.get("android_release"));
                 o.put("sdk_int", fields.get("sdk_int") == null
                         ? "" : fields.get("sdk_int"));
+                o.put("samsung_package", fields.get("samsung_package") == null
+                        ? "" : fields.get("samsung_package"));
                 o.put("ksu_kmi", fields.get("ksu_kmi") == null
                         ? "" : fields.get("ksu_kmi"));
                 o.put("label", confLabel(f));
@@ -2066,8 +2105,9 @@ public class UserService extends IUserService.Stub {
             // manager-discovery "version=ksud..." line the generic log has.
             if (execOutTimeout("grep -m1 '^kernelsu ' /proc/modules", 3000)
                     .contains("kernelsu")) {
-                ksud = AutoRoot.usesS948QNextBackend()
-                        ? "bundled KernelSU-Next ksud"
+                ksud = AutoRoot.isS948QBzk6()
+                        ? (AutoRoot.SAMSUNG_MANAGER_PACKAGE.equals(managerPackage)
+                            ? "bundled KernelSU ksud" : "bundled KernelSU-Next ksud")
                         : "bundled diabl0w/KernelSU ksud";
             }
         } else {

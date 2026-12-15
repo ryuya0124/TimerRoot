@@ -34,6 +34,7 @@ final class KernelProfiles {
         final String androidRelease;
         final String sdkInt;
         final String ksuKmi;
+        final String samsungPackage;
         /** True when the conf declares samsung_mode, wherever it lives. */
         final boolean samsung;
         /** True when the service would pick this profile on its own. */
@@ -56,6 +57,7 @@ final class KernelProfiles {
             androidRelease = o.optString("android_release", "");
             sdkInt = o.optString("sdk_int", "");
             ksuKmi = o.optString("ksu_kmi", "");
+            samsungPackage = o.optString("samsung_package", "");
             samsung = o.optBoolean("samsung", false);
             automatic = o.optBoolean("automatic", false);
             matchesKernel = o.optBoolean("matches_kernel", true);

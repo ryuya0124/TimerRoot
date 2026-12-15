@@ -3,8 +3,10 @@
 This is a Galaxy-specific development branch based on
 [Chillet's Laboratory](https://github.com/MVN123123123123123/chillets-laboratory),
 itself a TimerRoot fork. The existing arrows/M08 branch is left as Git history.
-No TimerRoot trigger has been run on the S26 Ultra. The candidate profile stays
-in `conf/unsupported/`, which the APK build excludes.
+No TimerRoot trigger has been run on the S26 Ultra. The BZK6 profile is now
+packaged under `conf/samsung/` after live allocation tracing and the binary's
+read-only identity checks passed. This prepares a first bounded run; it does
+not establish that the exploit or Samsung endgame works.
 
 ## Exact target and provenance
 
@@ -44,29 +46,63 @@ exist at `0xffffffc0804de0f4` and `0xffffffc080324f50`.
 `0xffffffc082b934e0` with direct PID indexing up to `0x8000`. The live LSM
 order is `capability,landlock,safesetid,selinux,bpf`, and the Image's
 `landlock_blob_sizes` reserves eight cred bytes before SELinux. This supports
-the SELinux cred blob offset `0x8`. The trace must confirm which
-allocation call sites the live phone takes before a UAF attempt.
+the SELinux cred blob offset `0x8`.
+
+## Live checks on the same firmware
+
+With the existing DFRoot root, an isolated tracefs instance recorded 32
+ordinary `timer_create` calls and eight ordinary child process creations.
+All 32 timers allocated at `alloc_posix_timer+0x24/0xa8` with a 256-byte
+request and allocation, matching `timer_site=0xffffffc0804de07c`.
+All eight process copies allocated the 5696-byte task object at
+`copy_process+0x158/0x11ec`, matching
+`copy_process_low21=0x124584`. Eight `prepare_creds+0x2c/0x1ac`
+allocations requested 184 bytes and received 192, matching the profile's
+`cred_req` and `cred_alloc`. The trace instance was removed afterward and
+`kptr_restrict` remained 2. This was ordinary timer and fork activity; it
+did not exercise the UAF.
+
+The candidate binary was run in `target` and `selfcheck` modes, without an
+exploit mode. It reported the exact kernel, 4096-byte pages, Samsung mode,
+protocol 3, and `target=lynx`; all selfcheck invariants passed. The
+SELinux cred blob offset remains inferred from the Image's LSM layout,
+not independently read from live cred memory.
 
 ## Samsung backend
 
 The branch retains the upstream diabl0w Samsung backend for its existing
-profiles. On this exact `SM-S948Q` build, it stages the KernelSU-Next backend
-copied from the user's DFRoot pinned backend, originating from
-[Root My Galaxy Ultra 1.4.18](https://github.com/xorpix/Root-My-Galaxy-Ultra/releases/tag/1.4.18).
-The copied asset SHA-256 is
+profiles. On this exact `SM-S948Q` build, the user can select one of two
+reviewed manager/backend pairs. The KernelSU-Next backend originated from
+[Root My Galaxy Ultra 1.4.18](https://github.com/xorpix/Root-My-Galaxy-Ultra/releases/tag/1.4.18)
+and SHA-256 is
 `fa15ff4226cf972396810f7d2d949c817b9dc459e2cf12793cc7a161c0f58c59`.
-The app requires the installed `com.rifsxd.ksunext` manager version code
-33763 or 33764 (UAPI 7). This pairing matches the current phone but has not been exercised
-through TimerRoot. The native code also permits that exact manager package
-for Samsung profiles.
+Its manager is `com.rifsxd.ksunext`, version code 33763 or 33764. The
+official KernelSU backend was copied from the paired DFRoot backend; SHA-256
+is `ab76887f0e45cf68ed886897950493fad6a131693820eec55f6c58ebc355fe95`.
+Its manager is `me.weishu.kernelsu`, version code 32767 or 32772. The APK
+checks the installed manager before execution and uses separate profiles
+whose `samsung_package` values match each manager. The native code also
+accepts the selected package. Both managers were detected on the test phone,
+and the corresponding `ksud` hash was verified after switching and preparing
+each option. Neither pair has been exercised through TimerRoot's exploit.
 
-## Next gates
+The optional SUSFS Guard 2.4.0 module and its loader/status helpers were
+copied from DFRoot. Their SHA-256 hashes are checked before use. On the
+test phone, SUSFS had already been loaded by DFRoot; Galaxy TimerRoot's Kotlin
+status query correctly reported it active and disabled the activation button.
+Galaxy TimerRoot itself has not yet loaded this module after its own root run.
 
-1. Read-only `target` and `selfcheck` on the phone with this exact profile.
-2. Controlled trace of timer, task, and cred allocations to confirm return
-   sites, allocation sizes, and SELinux blob placement.
-3. Only then, with a fresh exclusive device window, one bounded exploit run
-   and recovery plan. Keep auto-root disabled until multiple clean boots pass.
+The new primary UI and Galaxy workflow are Kotlin/Material 3. The existing
+Java service and native exploit remain in place. The Galaxy workflow runs
+automatic preparation, exact-build profile and manager checks, read-only
+`target`/`selfcheck`, and then the native exploit only after the user presses
+Run. Auto-root remains blocked for BZK6 pending a successful manual run.
+
+## Next gate
+
+One bounded manual exploit run with the recovery procedure ready. Keep
+auto-root disabled until multiple clean boots pass. The read-only checks
+above narrow the risk of a wrong profile but cannot establish reliability.
 
 `tools/galaxy-profile` reproduces the Image/BTF/kallsyms call-order and layout
 checks in Go. The raw firmware files and full symbol snapshot remain outside

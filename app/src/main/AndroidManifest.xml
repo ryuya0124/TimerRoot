@@ -12,8 +12,6 @@
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <uses-permission android:name="moe.shizuku.manager.permission.API_V23" />
 
-    <uses-sdk android:minSdkVersion="30" android:targetSdkVersion="36" />
-
     <queries>
         <!-- Only used to locate Shizuku's starter binary for the boot path. -->
         <package android:name="moe.shizuku.privileged.api" />

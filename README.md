@@ -1,90 +1,31 @@
 # Galaxy TimerRoot
 
-Galaxy-focused TimerRoot development based on
-[Chillet's Laboratory](https://github.com/MVN123123123123123/chillets-laboratory).
-The first target is the Japanese Galaxy S26 Ultra `SM-S948Q` on
-`S948QOPS1BZK6`. Its [port report](docs/s948q-bzk6-port.md) separates
-confirmed kernel layout from the remaining live-device gates. The candidate
-profile is excluded from the APK until those gates pass.
-On this exact firmware, the planned Samsung chain uses the paired
-KernelSU-Next 33763 backend and manager 33763/33764. Other Samsung profiles
-still use their original diabl0w backend.
+Android の一時 root を試すための [Chillet's Laboratory](https://github.com/MVN123123123123123/chillets-laboratory) / TimerRoot 派生版です。Galaxy S26 Ultra 日本版 `SM-S948Q` の `S948QOPS1BZK6` に対応するプロファイルを追加しました。元プロジェクトの他機種向けプロファイルも残しています。
 
-The original project's README follows below; its existing device profiles
-and documentation remain in the source tree.
+## 使い方
 
-## Original project
+1. 対応する KernelSU または KernelSU-Next のマネージャーをインストールします。Galaxy S26 Ultra / BZK6 では、設定画面で **KernelSU 3.3.2** または **KernelSU-Next 3.4.2** を選べます。初期値は KernelSU-Next です。
+2. Shizuku を起動し、Galaxy TimerRoot に使用を許可します。
+3. ホーム画面で端末とプロファイルを確認し、**一時 root** を押します。準備操作を忘れていても、実行前にバイナリとプロファイルを自動で配置・検査します。
+4. 成功時は状態とログを確認します。SUSFS は設定で切り替えられ、初期値はオンです。すでに有効な場合、有効化ボタンは押せません。
 
-### Chillet's Laboratory
+マネージャーを切り替えて再実行する前には、端末を**通常再起動**してください。自動起動は初期状態で無効です。BZK6 での初回手動実行が検証されるまで、自動起動は有効化できません。
 
-A lab for testing CVE exploit temp roots on Android, not just the current UAF
-exploit. Ehh, more like a one-person lab, but don't mind that. It started as a fork of TimerRoot, the one-tap app for
-CVE-2026-98260, and keeps that exploit while it grows into a place for
-other temp-root and KernelSU late-load research.
+## 対応状況
 
-The name comes from Chillet, my favourite Pal in Palworld. Nothing deeper
-than that.
+`SM-S948Q` / `S948QOPS1BZK6` では、実機でカーネルの割り当て位置・サイズ、プロファイルの `target` と `selfcheck`、両マネージャーの選択と対応バックエンドの配置、SUSFS の状態表示を確認しました。**TimerRoot の脆弱性を発火させる実行は未検証**です。現在の端末で動いている一時 root は別のツールによるもので、Galaxy TimerRoot の成功例ではありません。
 
-**Definitely for Research use only** Use it only on hardware you own or are explicitly
-allowed to modify :)
+他機種の対応状況は[対応機種一覧](docs/supported-devices.md)を参照してください。既存のプロファイルを保持していますが、この派生版で全機種を実機再試験したわけではありません。
 
+## 言語と画面
 
+新しい主画面は Kotlin と Material 3 で、操作の順番をホーム画面に表示します。日本語・英語・韓国語・簡体字中国語・繁体字中国語に対応します。従来の詳細画面も設定から開けます。Galaxy 向けの準備、実行前検査、実行制御、マネージャー検査、SUSFS 制御は Kotlin です。カーネルへ作用する低レベルのコードはネイティブ実装を維持しています。
 
-**recommends using [Shizuku Next](https://github.com/rushiranpise/Shizuku-Next) for Auto root operation.**
+## 詳細・クレジット
 
+- [Galaxy BZK6 の解析・実機検証](docs/s948q-bzk6-port.md)
+- [インストールと操作](docs/installation.md)
+- [開発とビルド](docs/building.md)
+- [元プロジェクトと協力者のクレジット](docs/contributions.md)
 
-
-![Chillet's Laboratory status screen](docs/images/status.png)
-
-## Overview
-
-Chillet's Laboratory wraps a conf-driven kernel exploit in an ordinary Android app. The
-exploit is in `p7a/timer_p7a.c`; every kernel-specific constant lives in a
-HOCON profile under `conf/`, selected at runtime from `uname -r` and the
-userspace page size. The rest of the repository is the app shell around it:
-UI, state detection, Shizuku plumbing and boot automation.
-
-What it does:
-
-- runs the exploit as the shell user through Shizuku(Shizuku-next for some additional features if you want to), then keeps a `uid=0`
-  shell open;
-- late-loads KernelSU, KernelSU-Next, SukiSU Ultra or ReSukiSU (now BakaSU), ending in
-  `SELinux: Permissive` and `su` in `u:r:ksu:s0`;
-- supports Samsung devices with a separate DEFEX/KDP chain pinned to the
-  diabl0w/KernelSU Samsung build;
-- can re-run the whole chain automatically on every real boot through a localhost ADB channel;
-- shows an optional boot status screen over the lock screen;
-- checks GitHub for newer builds without installing anything by itself.
-
-The exploit is tied to a kernel build, not a device name: a matching profile
-must exist for the running kernel, and the app refuses to fall back to another
-one. The fixed target name (lynx) originated from the old build specifically ported for the pixel 7a, before moving on to other device, hence why it's not used to detect a matching profile now, only added in for the fun of the game :)
-
-## Documentation
-
-| Guide | Contents |
-|---|---|
-| [Installation and usage](docs/installation.md) | Prerequisites, Shizuku setup, installing the exploit, first root, every screen and action, auto-root, Samsung mode, safety and troubleshooting |
-| [Building](docs/building.md) | JDK/SDK/NDK requirements, Gradle and Gradle-free builds, signing, CI release workflow, adding profiles |
-| [Porting a kernel](docs/porting.md) | Simplified, human-readable guide to deriving a new kernel profile: the six steps, the numbers you need, validation, QEMU and device gates |
-| [Slabinfo access audit](docs/slabinfo-access-audit.md) | Per-image evidence for shell UID/groups, Android DAC changes, kernel creation mode and SELinux policy; inconclusive image sets are identified |
-| [Supported devices](docs/supported-devices.md) | Manufacturer tables with build numbers, status legend and detailed per-family notes |
-| [Auto-root research](docs/auto-root.md) | Design, Shizuku/ADB field notes, boot implementation and verified logs |
-| [Contributions and credits](docs/contributions.md) | Every upstream project and per-device port this work took ideas from |
-| [Port log](PORT_LOG.md) | Per-gate F1-F16 evidence for every bundled profile |
-
-Start with [Installation](docs/installation.md). It contains the 2-3 minute
-post-boot wait, the requirement, the matching-profile rule and the
-one-shot-per-boot limits that matter before the first run.
-
-## Safety
-
-Do not kill a parked process, reboot to clear the root shell and KernelSU, and
-remember that SELinux stays permissive until the next reboot (not soft-restart!!!). The full list is
-in [Installation -> Safety](docs/installation.md#safety).
-
-## License
-
-MIT for the app code in this repository. The exploit binary and the Shizuku API
-keep their own licenses; see [LICENSE](LICENSE) and
-[Contributions](docs/contributions.md#license-notes).
+アプリ部分は [MIT License](LICENSE) です。含まれるネイティブコードと Shizuku API のライセンスは各配布元に従います。

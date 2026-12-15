@@ -1,0 +1,521 @@
+package com.kpgc.timerroot
+
+import android.os.Build
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CenterAlignedTopAppBar
+import androidx.compose.material3.ElevatedCard
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.dynamicDarkColorScheme
+import androidx.compose.material3.dynamicLightColorScheme
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import java.util.Locale
+
+/** Material 3 primary screen. The Java activity still owns the existing
+ * Shizuku service and recovery workflows until they are migrated. */
+object GalaxyHomeUi {
+    interface Actions {
+        fun root()
+        fun stop()
+        fun shizuku()
+        fun prepare()
+        fun samsung(enabled: Boolean)
+        fun manager(packageName: String)
+        fun susfs(enabled: Boolean)
+        fun checkSusfs()
+        fun activateSusfs()
+        fun reboot()
+        fun advanced()
+    }
+
+    private data class Snapshot(
+        val title: String = "Not connected",
+        val subtitle: String = "Start Shizuku first",
+        val log: String = "",
+        val samsung: Boolean = true,
+        val connected: Boolean = false,
+        val profileReady: Boolean = false,
+        val buildPending: Boolean = false,
+        val autoRoot: Boolean = false,
+        val galaxyBackend: Boolean = false,
+        val managerPackage: String = GalaxyBackendPolicy.NEXT,
+        val nextSummary: String = "",
+        val officialSummary: String = "",
+        val susfsEnabled: Boolean = true,
+        val susfsChecked: Boolean = false,
+        val susfsActive: Boolean = false,
+    )
+
+    private var snapshot by mutableStateOf(Snapshot())
+
+    @JvmStatic
+    fun update(
+        title: String,
+        subtitle: String,
+        log: String,
+        samsung: Boolean,
+        connected: Boolean,
+        profileReady: Boolean,
+        buildPending: Boolean,
+        autoRoot: Boolean,
+        galaxyBackend: Boolean,
+        managerPackage: String,
+        nextSummary: String,
+        officialSummary: String,
+        susfsEnabled: Boolean,
+        susfsChecked: Boolean,
+        susfsActive: Boolean,
+    ) {
+        snapshot = Snapshot(title, subtitle, log.takeLast(8_000), samsung,
+            connected, profileReady, buildPending, autoRoot, galaxyBackend,
+            managerPackage, nextSummary, officialSummary, susfsEnabled,
+            susfsChecked, susfsActive)
+    }
+
+    @JvmStatic
+    fun attach(view: ComposeView, actions: Actions) {
+        view.setContent { GalaxyApp(actions) }
+    }
+
+    @OptIn(ExperimentalMaterial3Api::class)
+    @Composable
+    private fun GalaxyApp(actions: Actions) {
+        val context = LocalContext.current
+        val dark = isSystemInDarkTheme()
+        val colors = if (Build.VERSION.SDK_INT >= 31) {
+            if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+        } else {
+            if (dark) darkColorScheme() else lightColorScheme()
+        }
+        val locale = context.resources.configuration.locales[0]
+        fun tr(japanese: String, english: String) = when (locale.language) {
+            Locale.JAPANESE.language -> japanese
+            Locale.KOREAN.language -> korean[english] ?: english
+            Locale.CHINESE.language -> {
+                val traditional = locale.script == "Hant" || locale.country in listOf("TW", "HK", "MO")
+                (if (traditional) traditionalChinese else simplifiedChinese)[english] ?: english
+            }
+            else -> english
+        }
+        var tab by remember { mutableIntStateOf(0) }
+        val state = snapshot
+
+        MaterialTheme(colorScheme = colors) {
+            Scaffold(
+                topBar = { CenterAlignedTopAppBar(title = { Text("Galaxy TimerRoot") }) },
+                bottomBar = {
+                    NavigationBar {
+                        NavigationBarItem(
+                            selected = tab == 0,
+                            onClick = { tab = 0 },
+                            icon = { androidx.compose.material3.Icon(painterResource(R.drawable.ic_home), null) },
+                            label = { Text(tr("ホーム", "Home")) },
+                        )
+                        NavigationBarItem(
+                            selected = tab == 1,
+                            onClick = { tab = 1 },
+                            icon = { androidx.compose.material3.Icon(painterResource(R.drawable.ic_log), null) },
+                            label = { Text(tr("ログ", "Log")) },
+                        )
+                        NavigationBarItem(
+                            selected = tab == 2,
+                            onClick = { tab = 2 },
+                            icon = { androidx.compose.material3.Icon(painterResource(R.drawable.ic_settings), null) },
+                            label = { Text(tr("設定", "Settings")) },
+                        )
+                    }
+                },
+            ) { inset ->
+                Column(
+                    modifier = Modifier.fillMaxSize().padding(inset).verticalScroll(rememberScrollState())
+                        .padding(horizontal = 18.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                ) {
+                    when (tab) {
+                        0 -> HomeScreen(state, actions, ::tr)
+                        1 -> LogScreen(state, ::tr)
+                        else -> SettingsScreen(state, actions, ::tr)
+                    }
+                }
+            }
+        }
+    }
+
+    @Composable
+    private fun HomeScreen(s: Snapshot, actions: Actions, tr: (String, String) -> String) {
+        val active = s.title == "Jailbreak mode" || s.title == "Root shell"
+        ElevatedCard(
+            colors = CardDefaults.elevatedCardColors(
+                containerColor = if (active) MaterialTheme.colorScheme.primaryContainer
+                else MaterialTheme.colorScheme.surfaceContainerHigh,
+            ),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Column(Modifier.padding(22.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(tr("システム状態", "System status"), style = MaterialTheme.typography.labelLarge)
+                Text(statusTitle(s.title, tr), style = MaterialTheme.typography.headlineMedium,
+                    fontWeight = FontWeight.SemiBold)
+                Text(statusSubtitle(s.subtitle, tr), style = MaterialTheme.typography.bodyMedium)
+            }
+        }
+        ElevatedCard(modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(tr("操作の流れ", "How it works"), style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold)
+                FlowStep(1, "Shizuku", tr("起動・接続", "Start and connect"),
+                    s.connected)
+                HorizontalDivider()
+                FlowStep(2, tr("端末を確認", "Check device"),
+                    if (s.profileReady) tr("対応プロファイルあり", "Matching profile available")
+                    else if (s.buildPending) tr("BZK6 は検証中", "BZK6 is under verification")
+                    else tr("実行前に照合", "Checked before run"), s.profileReady)
+                HorizontalDivider()
+                FlowStep(3, tr("自動で準備", "Prepare automatically"),
+                    tr("実行前にバイナリと設定を確認", "Binary and profile checked before run"), false)
+                HorizontalDivider()
+                FlowStep(4, tr("一時 root", "Temporary root"),
+                    tr("結果を状態とログに表示", "Result shown in status and log"), active)
+            }
+        }
+        if (s.buildPending) {
+            ElevatedCard(modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(18.dp)) {
+                    Text(tr("このビルドは検証中", "This build is under verification"),
+                        style = MaterialTheme.typography.titleMedium)
+                    Spacer(Modifier.height(6.dp))
+                    Text(tr("BZK6 の設定はまだ実機のトレースで確認していません。root 実行は検証完了まで無効です。",
+                        "The BZK6 profile still needs a live trace check. Root is disabled until it passes."),
+                        style = MaterialTheme.typography.bodyMedium)
+                }
+            }
+        }
+        Button(
+            onClick = actions::root,
+            enabled = s.connected && !s.buildPending && !active,
+            modifier = Modifier.fillMaxWidth(),
+            contentPadding = PaddingValues(vertical = 14.dp),
+        ) { Text(if (active) tr("root 動作中", "Root is active")
+            else tr("一時 root を開始", "Start temporary root")) }
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            FilledTonalButton(onClick = actions::shizuku, modifier = Modifier.weight(1f)) {
+                Text("Shizuku")
+            }
+            FilledTonalButton(onClick = actions::prepare, modifier = Modifier.weight(1f)) {
+                Text(tr("準備", "Prepare"))
+            }
+        }
+        if (active) {
+            TextButton(onClick = actions::stop) { Text(tr("root シェルを閉じる", "Close root shell")) }
+        }
+        ElevatedCard(modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(tr("実行モード", "Execution mode"), style = MaterialTheme.typography.titleMedium)
+                Text(if (s.samsung) "Samsung · DEFEX / KDP" else tr("汎用", "Generic"))
+                Text(tr("自動起動: ", "Auto-root: ") +
+                    if (s.autoRoot) tr("有効", "On") else tr("無効", "Off"))
+            }
+        }
+    }
+
+    @Composable
+    private fun LogScreen(s: Snapshot, tr: (String, String) -> String) {
+        Text(tr("実行ログ", "Run log"), style = MaterialTheme.typography.headlineSmall)
+        ElevatedCard(modifier = Modifier.fillMaxWidth()) {
+            Text(
+                s.log.ifEmpty { tr("まだログはありません。", "No log yet.") },
+                modifier = Modifier.padding(18.dp),
+                fontFamily = FontFamily.Monospace,
+                fontSize = 12.sp,
+                lineHeight = 18.sp,
+            )
+        }
+    }
+
+    @Composable
+    private fun SettingsScreen(s: Snapshot, actions: Actions, tr: (String, String) -> String) {
+        Text(tr("設定", "Settings"), style = MaterialTheme.typography.headlineSmall)
+        if (s.galaxyBackend) {
+            Text(tr("root マネージャー", "Root manager"),
+                style = MaterialTheme.typography.titleLarge)
+            ManagerChoice("KernelSU-Next", localizeManagerSummary(s.nextSummary, tr),
+                s.managerPackage == GalaxyBackendPolicy.NEXT) {
+                actions.manager(GalaxyBackendPolicy.NEXT)
+            }
+            ManagerChoice("KernelSU", localizeManagerSummary(s.officialSummary, tr),
+                s.managerPackage == GalaxyBackendPolicy.OFFICIAL) {
+                actions.manager(GalaxyBackendPolicy.OFFICIAL)
+            }
+            Text(tr("別のマネージャーへ切り替えるには端末の再起動が必要です。",
+                "A full device reboot is required before switching managers."),
+                style = MaterialTheme.typography.bodySmall)
+            ElevatedCard(modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("SUSFS", style = MaterialTheme.typography.titleMedium)
+                            Text(tr("root 成功後に有効化", "Activate after root succeeds"),
+                                style = MaterialTheme.typography.bodySmall)
+                        }
+                        Switch(checked = s.susfsEnabled, onCheckedChange = actions::susfs)
+                    }
+                    Text(if (s.susfsActive) tr("この起動中は有効", "Active for this boot")
+                        else if (s.susfsChecked) tr("未有効", "Inactive")
+                        else tr("状態を確認してください", "Check the current status"),
+                        style = MaterialTheme.typography.bodyMedium)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        TextButton(onClick = actions::checkSusfs) {
+                            Text(tr("状態確認", "Check status"))
+                        }
+                        FilledTonalButton(onClick = actions::activateSusfs,
+                            enabled = s.susfsEnabled && s.susfsChecked && !s.susfsActive) {
+                            Text(tr("有効化", "Activate"))
+                        }
+                    }
+                }
+            }
+        }
+        if (!s.galaxyBackend) {
+            ElevatedCard(modifier = Modifier.fillMaxWidth()) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(18.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Samsung mode", style = MaterialTheme.typography.titleMedium)
+                        Text("DEFEX / KDP", style = MaterialTheme.typography.bodySmall)
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Switch(checked = s.samsung, onCheckedChange = actions::samsung)
+                }
+            }
+        }
+        FilledTonalButton(onClick = actions::advanced, modifier = Modifier.fillMaxWidth()) {
+            Text(tr("詳細設定を開く", "Open advanced controls"))
+        }
+        Text(tr("プロファイル、モジュール復旧、自動起動の詳細設定はここから開けます。",
+            "Open profiles, module recovery, and auto-root controls here."),
+            style = MaterialTheme.typography.bodySmall)
+        TextButton(onClick = actions::reboot) { Text(tr("端末を再起動", "Reboot device")) }
+    }
+
+    @Composable
+    private fun ManagerChoice(title: String, summary: String, selected: Boolean,
+                              onClick: () -> Unit) {
+        ElevatedCard(modifier = Modifier.fillMaxWidth(), onClick = onClick) {
+            Row(Modifier.fillMaxWidth().padding(16.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                RadioButton(selected = selected, onClick = onClick)
+                Spacer(Modifier.width(12.dp))
+                Column {
+                    Text(title, style = MaterialTheme.typography.titleMedium)
+                    Text(summary, style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        }
+    }
+
+    private fun statusTitle(raw: String, tr: (String, String) -> String) = when (raw) {
+        "Jailbreak mode" -> tr("KernelSU 動作中", raw)
+        "Root shell" -> tr("root シェル動作中", raw)
+        "Ready" -> tr("準備完了", raw)
+        "Not connected" -> tr("未接続", raw)
+        else -> raw
+    }
+
+    private fun localizeManagerSummary(summary: String, tr: (String, String) -> String) =
+        when {
+            summary == "Not installed" -> tr("未インストール", "Not installed")
+            summary.endsWith(" · compatible") ->
+                summary.removeSuffix("compatible") + tr("対応", "compatible")
+            summary.endsWith(" · unsupported version") ->
+                summary.removeSuffix("unsupported version") + tr("非対応のバージョン", "unsupported version")
+            else -> summary
+        }
+
+    private fun statusSubtitle(raw: String, tr: (String, String) -> String) = when (raw) {
+        "Start Shizuku first" -> tr("Shizuku を起動してください", raw)
+        "Shizuku connected · no root yet" -> tr("Shizuku 接続済み · root は未起動", raw)
+        "Shizuku is running · connecting..." -> tr("Shizuku に接続中…", raw)
+        "Shizuku is running · grant permission" -> tr("Shizuku の権限を許可してください", raw)
+        "KernelSU loaded · su in u:r:ksu:s0 · gone after reboot" ->
+            tr("KernelSU 動作中 · 再起動で解除", raw)
+        "uid=0 · u:r:shell:s0 · gone after reboot" -> tr("uid=0 · 再起動で解除", raw)
+        else -> raw
+    }
+
+    @Composable
+    private fun FlowStep(number: Int, title: String, detail: String, complete: Boolean) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            Surface(
+                shape = CircleShape,
+                color = if (complete) MaterialTheme.colorScheme.primary
+                else MaterialTheme.colorScheme.secondaryContainer,
+            ) {
+                Text(
+                    number.toString(),
+                    modifier = Modifier.padding(horizontal = 13.dp, vertical = 8.dp),
+                    color = if (complete) MaterialTheme.colorScheme.onPrimary
+                    else MaterialTheme.colorScheme.onSecondaryContainer,
+                    style = MaterialTheme.typography.labelLarge,
+                )
+            }
+            Column {
+                Text(title, style = MaterialTheme.typography.titleSmall)
+                Text(detail, style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    }
+
+    private val korean = mapOf(
+        "Home" to "홈", "Log" to "로그", "Settings" to "설정",
+        "System status" to "시스템 상태", "How it works" to "진행 순서",
+        "Start and connect" to "시작 및 연결", "Check device" to "기기 확인",
+        "Matching profile available" to "호환 프로필 확인됨",
+        "BZK6 is under verification" to "BZK6 검증 중",
+        "Checked before run" to "실행 전 확인",
+        "Prepare automatically" to "자동 준비", "Binary and profile checked before run" to "실행 전 바이너리와 프로필 확인",
+        "Temporary root" to "임시 루트", "Result shown in status and log" to "결과는 상태와 로그에 표시",
+        "This build is under verification" to "이 빌드는 검증 중입니다",
+        "The BZK6 profile still needs a live trace check. Root is disabled until it passes." to
+            "BZK6 프로필의 실기기 추적 확인이 필요합니다. 확인 전에는 루트를 시작할 수 없습니다.",
+        "Start temporary root" to "임시 루트 시작", "Prepare" to "준비",
+        "Root is active" to "루트 실행 중",
+        "Close root shell" to "루트 셸 닫기", "Execution mode" to "실행 모드",
+        "Generic" to "일반", "Auto-root: " to "자동 루트: ", "On" to "켜짐", "Off" to "꺼짐",
+        "Run log" to "실행 로그", "No log yet." to "아직 로그가 없습니다.",
+        "Open advanced controls" to "고급 설정 열기",
+        "Open profiles, module recovery, and auto-root controls here." to "프로필, 모듈 복구, 자동 루트 설정을 엽니다.",
+        "Reboot device" to "기기 재시작",
+        "Root manager" to "루트 관리자", "Not installed" to "설치되지 않음",
+        "compatible" to "호환", "unsupported version" to "지원되지 않는 버전",
+        "Activate after root succeeds" to "루트 성공 후 활성화",
+        "Active for this boot" to "이번 부팅에서 활성화됨", "Inactive" to "비활성",
+        "Check the current status" to "현재 상태를 확인하세요", "Check status" to "상태 확인",
+        "Activate" to "활성화", "A full device reboot is required before switching managers." to
+            "관리자를 변경하려면 기기를 완전히 재시작해야 합니다.",
+        "Jailbreak mode" to "KernelSU 실행 중", "Root shell" to "루트 셸 실행 중",
+        "Ready" to "준비 완료", "Not connected" to "연결되지 않음",
+        "Start Shizuku first" to "Shizuku를 시작하세요",
+        "Shizuku connected · no root yet" to "Shizuku 연결됨 · 루트 미실행",
+        "Shizuku is running · connecting..." to "Shizuku 연결 중…",
+        "Shizuku is running · grant permission" to "Shizuku 권한을 허용하세요",
+        "KernelSU loaded · su in u:r:ksu:s0 · gone after reboot" to "KernelSU 실행 중 · 재시작 후 해제",
+        "uid=0 · u:r:shell:s0 · gone after reboot" to "uid=0 · 재시작 후 해제",
+    )
+
+    private val simplifiedChinese = mapOf(
+        "Home" to "主页", "Log" to "日志", "Settings" to "设置",
+        "System status" to "系统状态", "How it works" to "操作流程",
+        "Start and connect" to "启动并连接", "Check device" to "检查设备",
+        "Matching profile available" to "已找到匹配配置",
+        "BZK6 is under verification" to "BZK6 正在验证",
+        "Checked before run" to "运行前检查",
+        "Prepare automatically" to "自动准备", "Binary and profile checked before run" to "运行前检查程序和配置",
+        "Temporary root" to "临时 Root", "Result shown in status and log" to "结果显示在状态和日志中",
+        "This build is under verification" to "此版本正在验证",
+        "The BZK6 profile still needs a live trace check. Root is disabled until it passes." to
+            "BZK6 配置仍需真机追踪验证。完成前无法启动 Root。",
+        "Start temporary root" to "启动临时 Root", "Prepare" to "准备",
+        "Root is active" to "Root 运行中",
+        "Close root shell" to "关闭 Root Shell", "Execution mode" to "运行模式",
+        "Generic" to "通用", "Auto-root: " to "自动 Root：", "On" to "开启", "Off" to "关闭",
+        "Run log" to "运行日志", "No log yet." to "暂无日志。",
+        "Open advanced controls" to "打开高级设置",
+        "Open profiles, module recovery, and auto-root controls here." to "在此打开配置、模块恢复及自动 Root 设置。",
+        "Reboot device" to "重启设备",
+        "Root manager" to "Root 管理器", "Not installed" to "未安装",
+        "compatible" to "兼容", "unsupported version" to "不支持的版本",
+        "Activate after root succeeds" to "Root 成功后启用",
+        "Active for this boot" to "本次启动中已启用", "Inactive" to "未启用",
+        "Check the current status" to "请检查当前状态", "Check status" to "检查状态",
+        "Activate" to "启用", "A full device reboot is required before switching managers." to
+            "切换管理器前需要完整重启设备。",
+        "Jailbreak mode" to "KernelSU 运行中", "Root shell" to "Root Shell 运行中",
+        "Ready" to "准备就绪", "Not connected" to "未连接",
+        "Start Shizuku first" to "请先启动 Shizuku",
+        "Shizuku connected · no root yet" to "Shizuku 已连接 · 尚未 Root",
+        "Shizuku is running · connecting..." to "正在连接 Shizuku…",
+        "Shizuku is running · grant permission" to "请授予 Shizuku 权限",
+        "KernelSU loaded · su in u:r:ksu:s0 · gone after reboot" to "KernelSU 运行中 · 重启后失效",
+        "uid=0 · u:r:shell:s0 · gone after reboot" to "uid=0 · 重启后失效",
+    )
+
+    private val traditionalChinese = mapOf(
+        "Home" to "首頁", "Log" to "記錄", "Settings" to "設定",
+        "System status" to "系統狀態", "How it works" to "操作流程",
+        "Start and connect" to "啟動並連線", "Check device" to "檢查裝置",
+        "Matching profile available" to "已找到相符設定",
+        "BZK6 is under verification" to "BZK6 驗證中",
+        "Checked before run" to "執行前檢查",
+        "Prepare automatically" to "自動準備", "Binary and profile checked before run" to "執行前檢查程式與設定",
+        "Temporary root" to "暫時 Root", "Result shown in status and log" to "結果顯示於狀態與記錄",
+        "This build is under verification" to "此版本正在驗證",
+        "The BZK6 profile still needs a live trace check. Root is disabled until it passes." to
+            "BZK6 設定仍需實機追蹤驗證。完成前無法啟動 Root。",
+        "Start temporary root" to "啟動暫時 Root", "Prepare" to "準備",
+        "Root is active" to "Root 執行中",
+        "Close root shell" to "關閉 Root Shell", "Execution mode" to "執行模式",
+        "Generic" to "通用", "Auto-root: " to "自動 Root：", "On" to "開啟", "Off" to "關閉",
+        "Run log" to "執行記錄", "No log yet." to "尚無記錄。",
+        "Open advanced controls" to "開啟進階設定",
+        "Open profiles, module recovery, and auto-root controls here." to "在此開啟設定、模組復原與自動 Root 控制。",
+        "Reboot device" to "重新啟動裝置",
+        "Root manager" to "Root 管理器", "Not installed" to "未安裝",
+        "compatible" to "相容", "unsupported version" to "不支援的版本",
+        "Activate after root succeeds" to "Root 成功後啟用",
+        "Active for this boot" to "本次啟動中已啟用", "Inactive" to "未啟用",
+        "Check the current status" to "請檢查目前狀態", "Check status" to "檢查狀態",
+        "Activate" to "啟用", "A full device reboot is required before switching managers." to
+            "切換管理器前需要完整重新啟動裝置。",
+        "Jailbreak mode" to "KernelSU 執行中", "Root shell" to "Root Shell 執行中",
+        "Ready" to "準備完成", "Not connected" to "未連線",
+        "Start Shizuku first" to "請先啟動 Shizuku",
+        "Shizuku connected · no root yet" to "Shizuku 已連線 · 尚未 Root",
+        "Shizuku is running · connecting..." to "正在連線 Shizuku…",
+        "Shizuku is running · grant permission" to "請授予 Shizuku 權限",
+        "KernelSU loaded · su in u:r:ksu:s0 · gone after reboot" to "KernelSU 執行中 · 重新啟動後失效",
+        "uid=0 · u:r:shell:s0 · gone after reboot" to "uid=0 · 重新啟動後失效",
+    )
+}

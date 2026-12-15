@@ -129,4 +129,6 @@ interface IUserService {
      * not be mistaken for "dead".
      */
     boolean stageRunning() = 32;
+    /** Selects the paired Samsung daemon and profile before preparation. */
+    void setManagerPackage(String packageName) = 33;
 }
