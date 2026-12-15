@@ -3,6 +3,7 @@
 # private to this process and never changes a system partition.
 
 KSUD=/data/local/tmp/ksud-s25u-kdp
+HELPER=/data/local/tmp/timer-bzk6-probe
 LOG=/data/local/tmp/ksu-install.log
 PROOF=/data/local/tmp/root-proof.txt
 WANT=ab76887f0e45cf68ed886897950493fad6a131693820eec55f6c58ebc355fe95
@@ -23,10 +24,12 @@ echo "start uid=$(/system/bin/id -u) ctx=$(/system/bin/cat /proc/self/attr/curre
 [ "$(/system/bin/id -u)" = 0 ] || fail "helper is not uid 0"
 [ "$(/system/bin/uname -r)" = "$EXPECTED_KERNEL" ] || fail "unexpected kernel"
 [ -f "$KSUD" ] || fail "ksud missing"
+[ -x "$HELPER" ] || fail "private mount helper missing"
 GOT=$(/system/bin/sha256sum "$KSUD" 2>/dev/null)
 GOT=${GOT%% *}
 [ "$GOT" = "$WANT" ] || fail "ksud hash mismatch"
 /system/bin/chmod 0755 "$KSUD" || fail "chmod ksud"
+(/system/bin/cat /proc/self/status | /system/bin/grep '^Cap') || true
 
 # Keep the original knob open so the shell can restore it even if KernelSU
 # changes its SELinux domain before the nested loader exits.
@@ -43,12 +46,10 @@ printf 'context=' >&3
 /system/bin/cat /proc/self/attr/current >&3 2>/dev/null || fail "record context"
 echo >&3
 
-/system/bin/unshare -m /system/bin/sh -c '
-    /system/bin/mount --bind "$1" /system/bin/logcat || exit 11
-    /system/bin/logcat late-load --allow-shell \
-        --package-name me.weishu.kernelsu
-' ksu-loader "$KSUD"
+"$HELPER" ksuhelper
 RC=$?
+echo "ksuhelper_rc=$RC"
+(/system/bin/dmesg | /system/bin/tail -n 120) 2>&1 || true
 printf '%s\n' "$ORIG" >&4 || echo "kptr_restrict restore failed"
 exec 4>&-
 echo "KSU_LATELOAD_RC=$RC" >&3
