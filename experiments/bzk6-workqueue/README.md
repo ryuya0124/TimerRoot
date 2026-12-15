@@ -83,3 +83,15 @@ to establish the fake pipe buffer; the last attempt returned the pipe's
 original one-byte `A` marker. The KSU script did not start. The candidate
 now checks `FIONREAD` after each reclaim and retries only if the original
 one-byte pipe state is intact. A fresh boot is required for another run.
+
+The next run reached the isolated KSU loader without changing the global
+`logcat` mount. DEFEX then denied its inherited `ksu-install.log` descriptor
+(`Immutable root violation`). The script now sends the loader's standard
+descriptors to `/dev/null` and closes its proof and sysctl descriptors in
+the child. This correction awaits a run. A separate run passed the pipe
+checks but found no Image within the original 32 candidate slots above
+`0xc7800000`; it parked before any workqueue write. The Image locator now
+scans all 64 KiB-aligned starts that fit the exact 44 MiB Image in the
+observed `0xc7000000` to `0xcc000000` physical region. Every accepted
+start still needs a matching live Image identity or the exact header and
+build banner. The wider scan has not yet been tested on the device.
