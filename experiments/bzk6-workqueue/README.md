@@ -2,11 +2,12 @@
 
 This is an isolated, unfinished native candidate for `SM-S948Q` build
 `S948QOPS1BZK6`. It is **not** an APK asset and the installed app cannot
-execute it. The `umhpipe` and `umhpipe-ksu` modes return 78 before the UAF.
+execute it. The generic `umhpipe` mode returns 78 before the UAF.
 `umhread` changes its own kernel pipe pointer through the timer UAF, reads
 the workqueue chain, then parks; it must be followed by a normal device
-reboot. `umhproof` is a separate root proof candidate. It does not load a
-KernelSU backend, and its root outcome is not yet verified.
+reboot. `umhproof` is a separate root proof path that does not load a
+KernelSU backend. `umhpipe-ksu` stages the paired official KernelSU backend
+through `ksu-install.sh`; it must only be run on the verified BZK6 build.
 
 `timer.c` is adapted from the MIT-licensed
 [SM-S936B CVE-2026-98260 implementation](https://github.com/k-o-n-t-o-r/sm-s936b-cve-2026-98260)
@@ -62,4 +63,8 @@ cannot be passed to `kfree`. The candidate now points cleanup to BZK6's
 `umh_keys_cleanup`, which has the expected CFI type and calls
 `key_put(info->data)`; `info->data` is explicitly NULL and BZK6's
 `key_put(NULL)` returns immediately. This avoids the direct invalid free,
-but the proof execution and worker teardown remain unverified.
+and was confirmed in the one-time `umhproof` run. The process produced a
+root-owned proof containing `uid=0(root)` and `ROOT_SHELL_OK`, restored
+SELinux Enforcing and its original pipe buffer, and then parked to hold one
+failed-plant zombie until the normal reboot. This proves temporary UID 0
+execution, not KernelSU installation. The KSU stage is still unverified.

@@ -3568,9 +3568,9 @@ int main(int argc, char **argv)
         }
     }
 
-    /* Keep direct KSU installation blocked. The isolated umhproof mode
-     * invokes only a root proof shell and does not load a backend. */
-    if (umhpipe_mode && !g_umh_dry && !umhproof_mode)
+    /* Keep the generic route blocked. The separate proof and KSU routes
+     * require explicit mode names; the latter verifies staged assets. */
+    if (umhpipe_mode && !g_umh_dry && !umhproof_mode && !g_umh_ksu)
     {
         logf("[-] BZK6 root workqueue execution is not ready\n");
         return 78;
