@@ -257,10 +257,24 @@ file; no UID/EUID result was returned. The phone rebooted. On the next boot
 was available through TailADB, and SELinux remained Enforcing. The previous
 boot's `last_kmsg` records `InitFatalReboot: signal 4` followed by
 `Attempted to kill init!`; it does not identify the diagnostic executable as
-the cause. Do not treat this as evidence that setuid worked or that setuid
-caused the reboot.
+the cause. Later offline analysis found a more specific clue: the crashing
+`init` PC was `0x113b8c` in BZK6's `libc++.so` (matching Build ID
+`3c55e736843ec0ef5373038263fc7da706a01eba`). DFRoot chooses the
+executable segment's tail at `0x113aa8` for its temporary hook payload; PC
+minus that address is `0xe4`, exactly the payload's `openat` syscall
+instruction in the locally assembled `libcxx.S`. The original file bytes at
+the corresponding offset `0x10fb8c` are zero. DFRoot had loaded its module
+about 1.4 seconds earlier. This strongly suggests `init` executed the hook
+while its page-cache payload was being restored or invalidated. The precise
+interleaving is unproven; the setuid check yielded no UID/EUID result and
+must not be called a success or its direct cause.
 
 The shell's `CapBnd` was `00000000008000c0`, which excludes `CAP_SYS_MODULE`
 (bit 16). Even a successful setuid transition would therefore not by itself
-grant the module-loading capability DFRoot's handoff needs. No further phone
+grant the module-loading capability DFRoot's handoff needs. In contrast,
+`init` has `CapBnd=000001ffffffffff` on this phone. DFRoot patches a library
+that `init` executes, forks from `init`, and loads the module in that child.
+The resulting module creates a kernel usermode helper and overrides the empty
+static-helper path before queueing it. TimerRoot's shell-inherited capability
+ceiling and direct worklist insertion are different problems. No further phone
 mutation was performed after the reboot; this candidate stays disabled.
