@@ -23,7 +23,8 @@ object GalaxyRunPreflight {
             return Result(false,
                 "KernelSU is already active. Reboot fully before testing another backend.", samsung)
         }
-        val installed = service.install(context.packageCodePath)
+        val installed = if (galaxy) service.installForce(context.packageCodePath)
+            else service.install(context.packageCodePath)
         if (!installed.startsWith("installed")) return Result(false, installed, samsung)
         val catalog = KernelProfiles.parse(service.listProfiles())
             ?: return Result(false, "Preparation could not read kernel profiles", samsung)
@@ -40,6 +41,12 @@ object GalaxyRunPreflight {
             if (!selfcheck.contains("[selfcheck] ok (0 failures)") ||
                 selfcheck.contains("[selfcheck] FAIL")) {
                 return Result(false, "Timer profile selfcheck failed: ${selfcheck.takeLast(800)}", samsung)
+            }
+            val calibration = service.run("calibrate")
+            if (!calibration.contains("[calibrate] ok")) {
+                return Result(false,
+                    "Runtime calibration failed before the exploit: ${calibration.takeLast(1_200)}",
+                    samsung)
             }
         }
         return Result(true, "$installed; profile=${profile.name}; checks passed", samsung)

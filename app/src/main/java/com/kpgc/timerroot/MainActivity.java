@@ -57,6 +57,7 @@ import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
 import java.util.Locale;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import rikka.shizuku.Shizuku;
 
@@ -126,6 +127,8 @@ public class MainActivity extends ComponentActivity {
     /** A bindUserService call is in flight, its callback has not landed yet. */
     private boolean binding;
     private boolean rootOpen;
+    private final AtomicBoolean rootRunInProgress = new AtomicBoolean();
+    private volatile String rootRunStage = "";
     private boolean downloading;
     private boolean autoRefreshRunning;
     private static boolean autoRefreshDone;
@@ -336,7 +339,7 @@ public class MainActivity extends ComponentActivity {
         setContentView(root);
         GalaxyHomeUi.attach(galaxyOverlay, new GalaxyHomeUi.Actions() {
             @Override public void root() {
-                confirmRoot();
+                runRoot();
             }
             @Override public void stop() { stopRoot(); }
             @Override public void shizuku() { showShizuku(); }
@@ -2285,6 +2288,7 @@ public class MainActivity extends ComponentActivity {
         KernelProfiles.Profile profile = catalog == null ? null
                 : (catalog.selected() != null ? catalog.selected() : catalog.automatic());
         boolean galaxy = AutoRoot.isS948QBzk6();
+        GalaxyRunState.Status runStatus = GalaxyRunState.safeStatus(this);
         GalaxyHomeUi.update(statusTitle.getText().toString(),
                 statusSubtitle.getText().toString(),
                 logText == null ? "" : logText.getText().toString(),
@@ -2295,7 +2299,9 @@ public class MainActivity extends ComponentActivity {
                         GalaxyBackendPolicy.NEXT)),
                 managerSummary(GalaxyBackendPolicy.inspect(this,
                         GalaxyBackendPolicy.OFFICIAL)),
-                AutoRoot.susfsEnabled(this), susfsChecked, susfsActive);
+                AutoRoot.susfsEnabled(this), susfsChecked, susfsActive,
+                rootRunInProgress.get(), rootRunStage,
+                runStatus.getPhase().name(), runStatus.getReason());
     }
 
     private static String managerSummary(GalaxyBackendPolicy.Status status) {
@@ -3187,27 +3193,16 @@ public class MainActivity extends ComponentActivity {
     }
 
     private void confirmRoot() {
-        String message;
-        if (effectiveSamsungMode()) {
-            message = "Runs the Samsung DEFEX/KDP chain once.\n\n"
-                    + "- Requires the manager paired with this firmware profile\n"
-                    + "- Clears the child's DEFEX creds_fast_hash entry\n"
-                    + "- Moves the worker to u:r:init:s0 and late-loads the bundled"
-                    + " ksud through a private logcat bind mount\n"
-                    + "- SELinux is left to ksud's own restore\n"
-                    + "- On a failed attempt the process is parked until you reboot\n"
-                    + "- Do not use the device while it runs";
-        } else {
-            message = "Runs the exploit once and keeps a uid=0 shell open.\n\n"
-                    + "- On a failed attempt the process is parked until you reboot\n"
-                    + "- Root disappears when you reboot\n"
-                    + "- Do not use the device while it runs";
+        if (rootRunInProgress.get()
+                || GalaxyRunState.safeStatus(this).getPhase() != GalaxyRunState.Phase.READY) {
+            toast(GalaxyHomeUi.rootRetryLabel(this));
+            return;
         }
         new MaterialAlertDialogBuilder(this)
-                .setTitle("Get a root shell?")
-                .setMessage(message)
-                .setPositiveButton("Run", (d, w) -> runRoot())
-                .setNegativeButton("Cancel", null)
+                .setTitle(GalaxyHomeUi.rootConfirmationTitle(this))
+                .setMessage(GalaxyHomeUi.rootConfirmationMessage(this, effectiveSamsungMode()))
+                .setPositiveButton(GalaxyHomeUi.rootRunLabel(this), (d, w) -> runRoot())
+                .setNegativeButton(GalaxyHomeUi.rootCancelLabel(this), null)
                 .show();
     }
 
@@ -3223,12 +3218,15 @@ public class MainActivity extends ComponentActivity {
             withService(this::runRoot);
             return;
         }
+        if (!rootRunInProgress.compareAndSet(false, true)) return;
+        setRootRunStage("preparing");
         new Thread(() -> {
             try {
                 applySamsungModeToService();
                 GalaxyRootWorkflow.RunResult result = GalaxyRootWorkflow.run(this,
-                        service, this::addLog);
+                        service, this::addLog, this::setRootRunStage);
                 if (!result.getReady()) {
+                    addLog(result.getOutput());
                     ui.post(() -> toast("Preparation stopped; see the log"));
                     return;
                 }
@@ -3289,8 +3287,17 @@ public class MainActivity extends ComponentActivity {
                 }
             } catch (Throwable t) {
                 addLog("root failed: " + t);
+            } finally {
+                rootRunInProgress.set(false);
+                rootRunStage = "";
+                ui.post(this::publishGalaxyUi);
             }
         }).start();
+    }
+
+    private void setRootRunStage(String stage) {
+        rootRunStage = stage;
+        ui.post(this::publishGalaxyUi);
     }
 
     private void confirmKsu() {

@@ -1,5 +1,6 @@
 package com.kpgc.timerroot
 
+import android.content.Context
 import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.CircleShape
@@ -16,12 +17,14 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -85,6 +88,10 @@ object GalaxyHomeUi {
         val susfsEnabled: Boolean = true,
         val susfsChecked: Boolean = false,
         val susfsActive: Boolean = false,
+        val runInProgress: Boolean = false,
+        val runStage: String = "",
+        val runPhase: String = "READY",
+        val runReason: String = "",
     )
 
     private var snapshot by mutableStateOf(Snapshot())
@@ -106,17 +113,63 @@ object GalaxyHomeUi {
         susfsEnabled: Boolean,
         susfsChecked: Boolean,
         susfsActive: Boolean,
+        runInProgress: Boolean,
+        runStage: String,
+        runPhase: String,
+        runReason: String,
     ) {
         snapshot = Snapshot(title, subtitle, log.takeLast(8_000), samsung,
             connected, profileReady, buildPending, autoRoot, galaxyBackend,
             managerPackage, nextSummary, officialSummary, susfsEnabled,
-            susfsChecked, susfsActive)
+            susfsChecked, susfsActive, runInProgress, runStage, runPhase, runReason)
     }
 
     @JvmStatic
     fun attach(view: ComposeView, actions: Actions) {
         view.setContent { GalaxyApp(actions) }
     }
+
+    private fun translate(locale: Locale, japanese: String, english: String): String =
+        when (locale.language) {
+            Locale.JAPANESE.language -> japanese
+            Locale.KOREAN.language -> korean[english] ?: english
+            Locale.CHINESE.language -> {
+                val traditional = locale.script == "Hant" || locale.country in listOf("TW", "HK", "MO")
+                (if (traditional) traditionalChinese else simplifiedChinese)[english] ?: english
+            }
+            else -> english
+        }
+
+    @JvmStatic
+    fun rootConfirmationTitle(context: Context): String = translate(
+        context.resources.configuration.locales[0], "一時 root を実行しますか？", "Run temporary root?")
+
+    @JvmStatic
+    fun rootConfirmationMessage(context: Context, samsung: Boolean): String {
+        val locale = context.resources.configuration.locales[0]
+        val first = if (samsung) translate(locale,
+            "Samsung の DEFEX / KDP 経路を1回実行します。選択中の KernelSU マネージャーが必要です。",
+            "Run the Samsung DEFEX / KDP path once. The selected KernelSU manager is required.")
+        else translate(locale, "一時 root を1回実行し、uid=0 のシェルを開きます。",
+            "Run temporary root once and open a uid=0 shell.")
+        return first + "\n\n" + translate(locale,
+            "実行中は端末を操作しないでください。失敗した場合、再試行には端末の通常再起動が必要です。",
+            "Do not use the device while it runs. If it fails, fully reboot the device before retrying.") +
+            "\n\n" + translate(locale, "root は端末の通常再起動で解除されます。",
+                "Root is cleared by a full device reboot.")
+    }
+
+    @JvmStatic
+    fun rootRunLabel(context: Context): String = translate(
+        context.resources.configuration.locales[0], "実行", "Run")
+
+    @JvmStatic
+    fun rootCancelLabel(context: Context): String = translate(
+        context.resources.configuration.locales[0], "キャンセル", "Cancel")
+
+    @JvmStatic
+    fun rootRetryLabel(context: Context): String = translate(
+        context.resources.configuration.locales[0], "再起動後に再試行", "Retry after reboot")
 
     @OptIn(ExperimentalMaterial3Api::class)
     @Composable
@@ -129,16 +182,9 @@ object GalaxyHomeUi {
             if (dark) darkColorScheme() else lightColorScheme()
         }
         val locale = context.resources.configuration.locales[0]
-        fun tr(japanese: String, english: String) = when (locale.language) {
-            Locale.JAPANESE.language -> japanese
-            Locale.KOREAN.language -> korean[english] ?: english
-            Locale.CHINESE.language -> {
-                val traditional = locale.script == "Hant" || locale.country in listOf("TW", "HK", "MO")
-                (if (traditional) traditionalChinese else simplifiedChinese)[english] ?: english
-            }
-            else -> english
-        }
+        fun tr(japanese: String, english: String) = translate(locale, japanese, english)
         var tab by remember { mutableIntStateOf(0) }
+        var showRootConfirmation by remember { mutableStateOf(false) }
         val state = snapshot
 
         MaterialTheme(colorScheme = colors) {
@@ -173,17 +219,48 @@ object GalaxyHomeUi {
                     verticalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
                     when (tab) {
-                        0 -> HomeScreen(state, actions, ::tr)
+                        0 -> HomeScreen(state, actions, ::tr) { showRootConfirmation = true }
                         1 -> LogScreen(state, ::tr)
                         else -> SettingsScreen(state, actions, ::tr)
                     }
                 }
             }
+            if (showRootConfirmation) {
+                AlertDialog(
+                    onDismissRequest = { showRootConfirmation = false },
+                    title = { Text(tr("一時 root を実行しますか？", "Run temporary root?")) },
+                    text = {
+                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Text(if (state.samsung)
+                                tr("Samsung の DEFEX / KDP 経路を1回実行します。選択中の KernelSU マネージャーが必要です。",
+                                    "Run the Samsung DEFEX / KDP path once. The selected KernelSU manager is required.")
+                            else tr("一時 root を1回実行し、uid=0 のシェルを開きます。",
+                                "Run temporary root once and open a uid=0 shell."))
+                            Text(tr("実行中は端末を操作しないでください。失敗した場合、再試行には端末の通常再起動が必要です。",
+                                "Do not use the device while it runs. If it fails, fully reboot the device before retrying."))
+                            Text(tr("root は端末の通常再起動で解除されます。",
+                                "Root is cleared by a full device reboot."))
+                        }
+                    },
+                    confirmButton = {
+                        TextButton(onClick = {
+                            showRootConfirmation = false
+                            actions.root()
+                        }) { Text(tr("実行", "Run")) }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = { showRootConfirmation = false }) {
+                            Text(tr("キャンセル", "Cancel"))
+                        }
+                    },
+                )
+            }
         }
     }
 
     @Composable
-    private fun HomeScreen(s: Snapshot, actions: Actions, tr: (String, String) -> String) {
+    private fun HomeScreen(s: Snapshot, actions: Actions, tr: (String, String) -> String,
+                           onRootRequest: () -> Unit) {
         val active = s.title == "Jailbreak mode" || s.title == "Root shell"
         ElevatedCard(
             colors = CardDefaults.elevatedCardColors(
@@ -230,12 +307,41 @@ object GalaxyHomeUi {
                 }
             }
         }
+        if (s.runInProgress) {
+            ElevatedCard(modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(tr("実行中", "Running"), style = MaterialTheme.typography.titleMedium)
+                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                    Text(when (s.runStage) {
+                        "running" -> tr("カーネル処理を実行中。完了まで数分かかることがあります。",
+                            "Running the kernel stage. This may take several minutes.")
+                        "checking_result" -> tr("結果を確認中", "Checking the result")
+                        else -> tr("バイナリと端末を確認中", "Checking the binary and device")
+                    })
+                }
+            }
+        } else if (s.runPhase == "FAILED" || s.runPhase == "RUNNING") {
+            ElevatedCard(modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(tr("この起動では再実行できません", "Cannot retry in this boot"),
+                        style = MaterialTheme.typography.titleMedium)
+                    Text(if (s.runReason == "timer_site_wrong")
+                        tr("実行時のカーネルアドレスがプロファイルと一致しませんでした。修正後、端末を通常再起動して試してください。",
+                            "The runtime kernel address did not match the profile. After a fix, fully reboot the device before retrying.")
+                    else tr("前回の実行が失敗または中断しました。再試行には端末の通常再起動が必要です。",
+                        "The previous run failed or was interrupted. Fully reboot the device before retrying."))
+                }
+            }
+        }
         Button(
-            onClick = actions::root,
-            enabled = s.connected && !s.buildPending && !active,
+            onClick = onRootRequest,
+            enabled = s.connected && !s.buildPending && !active &&
+                !s.runInProgress && s.runPhase == "READY",
             modifier = Modifier.fillMaxWidth(),
             contentPadding = PaddingValues(vertical = 14.dp),
-        ) { Text(if (active) tr("root 動作中", "Root is active")
+        ) { Text(if (s.runInProgress) tr("実行中…", "Running…")
+            else if (active) tr("root 動作中", "Root is active")
+            else if (s.runPhase != "READY") tr("再起動後に再試行", "Retry after reboot")
             else tr("一時 root を開始", "Start temporary root")) }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             FilledTonalButton(onClick = actions::shizuku, modifier = Modifier.weight(1f)) {
@@ -443,6 +549,22 @@ object GalaxyHomeUi {
         "Shizuku is running · grant permission" to "Shizuku 권한을 허용하세요",
         "KernelSU loaded · su in u:r:ksu:s0 · gone after reboot" to "KernelSU 실행 중 · 재시작 후 해제",
         "uid=0 · u:r:shell:s0 · gone after reboot" to "uid=0 · 재시작 후 해제",
+        "Run temporary root?" to "임시 루트를 실행할까요?",
+        "Run the Samsung DEFEX / KDP path once. The selected KernelSU manager is required." to
+            "Samsung DEFEX / KDP 경로를 한 번 실행합니다. 선택한 KernelSU 관리자가 필요합니다.",
+        "Run temporary root once and open a uid=0 shell." to "임시 루트를 한 번 실행하고 uid=0 셸을 엽니다.",
+        "Do not use the device while it runs. If it fails, fully reboot the device before retrying." to
+            "실행 중에는 기기를 사용하지 마세요. 실패하면 재시도 전에 기기를 완전히 재시작하세요.",
+        "Root is cleared by a full device reboot." to "기기를 완전히 재시작하면 루트가 해제됩니다.",
+        "Run" to "실행", "Cancel" to "취소", "Running" to "실행 중",
+        "Running the kernel stage. This may take several minutes." to "커널 단계를 실행 중입니다. 몇 분 걸릴 수 있습니다.",
+        "Checking the result" to "결과 확인 중", "Checking the binary and device" to "바이너리와 기기 확인 중",
+        "Cannot retry in this boot" to "이번 부팅에서는 재시도할 수 없습니다",
+        "The runtime kernel address did not match the profile. After a fix, fully reboot the device before retrying." to
+            "실행 중 커널 주소가 프로필과 일치하지 않았습니다. 수정 후 기기를 완전히 재시작하고 재시도하세요.",
+        "The previous run failed or was interrupted. Fully reboot the device before retrying." to
+            "이전 실행이 실패하거나 중단되었습니다. 재시도하려면 기기를 완전히 재시작하세요.",
+        "Running…" to "실행 중…", "Retry after reboot" to "재시작 후 재시도",
     )
 
     private val simplifiedChinese = mapOf(
@@ -480,6 +602,22 @@ object GalaxyHomeUi {
         "Shizuku is running · grant permission" to "请授予 Shizuku 权限",
         "KernelSU loaded · su in u:r:ksu:s0 · gone after reboot" to "KernelSU 运行中 · 重启后失效",
         "uid=0 · u:r:shell:s0 · gone after reboot" to "uid=0 · 重启后失效",
+        "Run temporary root?" to "运行临时 Root？",
+        "Run the Samsung DEFEX / KDP path once. The selected KernelSU manager is required." to
+            "运行一次 Samsung DEFEX / KDP 路径。需要所选的 KernelSU 管理器。",
+        "Run temporary root once and open a uid=0 shell." to "运行一次临时 Root 并打开 uid=0 Shell。",
+        "Do not use the device while it runs. If it fails, fully reboot the device before retrying." to
+            "运行期间请勿操作设备。如果失败，重试前需要完整重启设备。",
+        "Root is cleared by a full device reboot." to "完整重启设备后 Root 将失效。",
+        "Run" to "运行", "Cancel" to "取消", "Running" to "运行中",
+        "Running the kernel stage. This may take several minutes." to "正在运行内核阶段，可能需要几分钟。",
+        "Checking the result" to "正在检查结果", "Checking the binary and device" to "正在检查程序和设备",
+        "Cannot retry in this boot" to "本次启动中无法重试",
+        "The runtime kernel address did not match the profile. After a fix, fully reboot the device before retrying." to
+            "运行时内核地址与配置不匹配。修复后请完整重启设备再试。",
+        "The previous run failed or was interrupted. Fully reboot the device before retrying." to
+            "上次运行失败或中断。请完整重启设备后重试。",
+        "Running…" to "运行中…", "Retry after reboot" to "重启后重试",
     )
 
     private val traditionalChinese = mapOf(
@@ -517,5 +655,21 @@ object GalaxyHomeUi {
         "Shizuku is running · grant permission" to "請授予 Shizuku 權限",
         "KernelSU loaded · su in u:r:ksu:s0 · gone after reboot" to "KernelSU 執行中 · 重新啟動後失效",
         "uid=0 · u:r:shell:s0 · gone after reboot" to "uid=0 · 重新啟動後失效",
+        "Run temporary root?" to "執行暫時 Root？",
+        "Run the Samsung DEFEX / KDP path once. The selected KernelSU manager is required." to
+            "執行一次 Samsung DEFEX / KDP 路徑。需要所選的 KernelSU 管理器。",
+        "Run temporary root once and open a uid=0 shell." to "執行一次暫時 Root 並開啟 uid=0 Shell。",
+        "Do not use the device while it runs. If it fails, fully reboot the device before retrying." to
+            "執行期間請勿操作裝置。若失敗，重試前需完整重新啟動裝置。",
+        "Root is cleared by a full device reboot." to "完整重新啟動裝置後 Root 將失效。",
+        "Run" to "執行", "Cancel" to "取消", "Running" to "執行中",
+        "Running the kernel stage. This may take several minutes." to "正在執行核心階段，可能需要幾分鐘。",
+        "Checking the result" to "正在檢查結果", "Checking the binary and device" to "正在檢查程式與裝置",
+        "Cannot retry in this boot" to "本次啟動中無法重試",
+        "The runtime kernel address did not match the profile. After a fix, fully reboot the device before retrying." to
+            "執行時核心位址與設定不相符。修正後請完整重新啟動裝置再試。",
+        "The previous run failed or was interrupted. Fully reboot the device before retrying." to
+            "上次執行失敗或中斷。請完整重新啟動裝置後重試。",
+        "Running…" to "執行中…", "Retry after reboot" to "重新啟動後重試",
     )
 }

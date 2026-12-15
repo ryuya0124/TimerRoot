@@ -29,7 +29,14 @@ object GalaxyRootWorkflow {
 
     /** Called only after the user's manual Run confirmation. */
     @JvmStatic
-    fun run(context: Context, service: IUserService, log: Consumer<String>): RunResult {
+    fun run(context: Context, service: IUserService, log: Consumer<String>,
+            stage: Consumer<String>): RunResult {
+        val previous = GalaxyRunState.status(context)
+        if (previous.phase != GalaxyRunState.Phase.READY) {
+            return RunResult(false, false,
+                "A native attempt already ran in this boot. Reboot the device before retrying.", false)
+        }
+        stage.accept("preparing")
         log.accept("checking bundled timer, profiles and backend")
         val ready = GalaxyRunPreflight.prepare(context, service)
         log.accept(ready.message)
@@ -41,10 +48,24 @@ object GalaxyRootWorkflow {
         } catch (e: Exception) {
             log.accept("device probe failed: $e")
         }
-        val output = service.openRoot()
+        if (!GalaxyRunState.claim(context)) {
+            return RunResult(false, ready.samsung,
+                "Could not claim this boot for one native attempt", false)
+        }
+        stage.accept("running")
+        val output = try {
+            service.openRoot()
+        } catch (e: Exception) {
+            GalaxyRunState.finish(context, false, e.toString())
+            throw e
+        }
+        stage.accept("checking_result")
         log.accept(output)
         val rootOpen = output.startsWith("root shell ready") ||
             output.contains("root shell already open")
+        val reason = if (output.contains("no call_site has low21")) "timer_site_wrong"
+            else if (rootOpen) "" else output.takeLast(500)
+        GalaxyRunState.finish(context, rootOpen, reason)
         return RunResult(true, ready.samsung, output, rootOpen)
     }
 

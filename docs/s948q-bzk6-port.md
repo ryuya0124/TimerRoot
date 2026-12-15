@@ -3,10 +3,11 @@
 This is a Galaxy-specific development branch based on
 [Chillet's Laboratory](https://github.com/MVN123123123123123/chillets-laboratory),
 itself a TimerRoot fork. The existing arrows/M08 branch is left as Git history.
-No TimerRoot trigger has been run on the S26 Ultra. The BZK6 profile is now
-packaged under `conf/samsung/` after live allocation tracing and the binary's
-read-only identity checks passed. This prepares a first bounded run; it does
-not establish that the exploit or Samsung endgame works.
+The first TimerRoot attempt on the S26 Ultra stopped during base calibration,
+before the UAF trigger. The BZK6 profile is packaged under `conf/samsung/`.
+The revised binary's read-only runtime calibration now passes with both
+manager profiles. This does not establish that the exploit or Samsung endgame
+works.
 
 ## Exact target and provenance
 
@@ -68,6 +69,30 @@ protocol 3, and `target=lynx`; all selfcheck invariants passed. The
 SELinux cred blob offset remains inferred from the Image's LSM layout,
 not independently read from live cred memory.
 
+## First attempt and runtime address correction
+
+On 2026-12-15 the first manual `fake` attempt, then one retry on the same
+boot, stopped at base calibration. Neither reached the UAF. The timer
+allocation call site was `0xffffffc08047e07c`, while the profile's static
+reference is `0xffffffc0804de07c`: a `-0x60000` offset. The phone still
+reported `nokaslr`; the source of this runtime offset has not been established.
+The earlier live trace verified the timer *function and allocation size*,
+but its absolute address was only valid for that earlier boot.
+
+The exact BZK6 path now records a harmless child fork in the same calibration
+trace. It accepts a timer site shift only if a dominant timer allocation
+site and the task allocation site agree on that shift. On this boot it saw
+512 timer allocations at `0xffffffc08047e07c` and the task allocation at
+`0xffffffc0802c4584`. Both imply `-0x60000`; the derived direct-map base was
+`0xffffff7f80000000`. The new read-only `calibrate` mode passed for the Next
+and official KernelSU profiles, with 488 and 456 base votes respectively.
+The actual `fake` path has not been rerun after this fix.
+
+The app now runs this calibration before the native exploit and keeps a
+boot-ID-keyed attempt record. After a native attempt fails or is interrupted,
+the primary UI disables Run until a full device reboot, including after app
+process death. The first failed boot was imported from the native log.
+
 ## Samsung backend
 
 The branch retains the upstream diabl0w Samsung backend for its existing
@@ -100,7 +125,7 @@ Run. Auto-root remains blocked for BZK6 pending a successful manual run.
 
 ## Next gate
 
-One bounded manual exploit run with the recovery procedure ready. Keep
+One bounded manual exploit run after a full reboot, with the recovery procedure ready. Keep
 auto-root disabled until multiple clean boots pass. The read-only checks
 above narrow the risk of a wrong profile but cannot establish reliability.
 
