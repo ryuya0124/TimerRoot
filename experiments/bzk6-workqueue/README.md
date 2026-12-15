@@ -236,3 +236,31 @@ does not write a partition. The module's corresponding source and GPL-2.0
 license are in this directory; they were copied from DFRoot commit
 `3a26b2f6325bef263bf7f3cb3816d9c56853543f`. The app gate remains
 closed because the worklist insertion can still corrupt unrelated work.
+
+## Worklist-free setuid candidate: inconclusive (2026-12-16)
+
+On the physical BZK6 boot, `/tmp` is a shell-writable, executable tmpfs mount
+without `nosuid`; the shell has `NoNewPrivs: 0`. The exact BTF places
+`task_struct.files` at `+0x940`, `files_struct.fdt` at `+0x20`,
+`fdtable.fd` at `+0x8`, `file.f_inode` at `+0x28`, and `inode.i_mode` and
+`inode.i_uid` at `+0x0` and `+0x4`. In principle, the existing arbitrary
+kernel read/write primitive could locate an open `/tmp` file's inode and make
+it root-owned and setuid without touching a shared workqueue. This is an
+unimplemented candidate, not a proven root path.
+
+For a bounded behavior check while DFRoot temporary root was already active,
+a 6,448-byte diagnostic executable was placed on `/tmp`, owned by UID 0, and
+given mode `4755`. The ADB command stopped responding when it executed the
+file; no UID/EUID result was returned. The phone rebooted. On the next boot
+(`/proc/sys/kernel/random/boot_id` =
+`b4765f73-a085-4346-889f-6f16520ca2d0`), `/tmp` was empty, KernelSU root
+was available through TailADB, and SELinux remained Enforcing. The previous
+boot's `last_kmsg` records `InitFatalReboot: signal 4` followed by
+`Attempted to kill init!`; it does not identify the diagnostic executable as
+the cause. Do not treat this as evidence that setuid worked or that setuid
+caused the reboot.
+
+The shell's `CapBnd` was `00000000008000c0`, which excludes `CAP_SYS_MODULE`
+(bit 16). Even a successful setuid transition would therefore not by itself
+grant the module-loading capability DFRoot's handoff needs. No further phone
+mutation was performed after the reboot; this candidate stays disabled.
