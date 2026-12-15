@@ -11,7 +11,9 @@ EXPECTED_KERNEL=6.12.69-android16-6-p342046c-abogkiS948QOPS1BZK6-4k
 PATH=/product/bin:/apex/com.android.runtime/bin:/apex/com.android.art/bin:/system_ext/bin:/system/bin:/system/xbin:/vendor/bin:/vendor/xbin
 HOME=/data/local/tmp
 TMPDIR=/data/local/tmp
-export PATH HOME TMPDIR
+ANDROID_DATA=/data
+ANDROID_ROOT=/system
+export PATH HOME TMPDIR ANDROID_DATA ANDROID_ROOT
 exec >"$LOG" 2>&1
 
 fail() {
@@ -56,6 +58,7 @@ echo >&3
     /system/bin/mount --bind "$1" /system/bin/logcat || exit 11
     echo "private bind ready"
     /system/bin/logcat late-load --allow-shell \
+        --kmi android16-6.12 \
         --package-name me.weishu.kernelsu \
         </dev/null >/dev/null 2>&1 3>&- 4>&-
     RC=$?

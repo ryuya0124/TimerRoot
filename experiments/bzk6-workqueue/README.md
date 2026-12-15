@@ -37,8 +37,12 @@ in disassembly. The CFI word immediately before
 The physical Image discovery starts with the S26 Ultra placement reported in
 [OEMpocalypse Part 2](https://calif.io/research/oempocalypse-part-2), then
 checks each candidate against the exact Image header, kernel banner, and live
-`kimage_vaddr`/`kimage_voffset`. This physical base has **not** yet been
-verified on the Japanese BZK6 device.
+`kimage_vaddr`/`kimage_voffset`. The successful `umhread` boot located the
+Image at `0xc7870000`; a later, separately booted device reports Kernel code
+starting at `0xc7930000` in root-readable `/proc/iomem`. Physical placement
+therefore changes across boots independently of the virtual text slide. The
+candidate scans and validates the current boot rather than reusing either
+observed address.
 
 The first `umhread` run on a clean boot caused a kernel panic when its fake
 pipe buffer was read. Last-kmsg shows `pipe_read` calling
@@ -94,4 +98,29 @@ checks but found no Image within the original 32 candidate slots above
 scans all 64 KiB-aligned starts that fit the exact 44 MiB Image in the
 observed `0xc7000000` to `0xcc000000` physical region. Every accepted
 start still needs a matching live Image identity or the exact header and
-build banner. The wider scan has not yet been tested on the device.
+build banner. The next attempt panicked before the wider scan began:
+`pipe_read+0xb0` dereferenced a NULL `pipe_buffer.ops` at the old marker PFN.
+The marker PFN had been verified earlier in the same run, but two reclaim
+attempts and heavy spray allocation followed before the first user-backed
+read. Page migration during that interval is a plausible cause, not yet
+proven. The current kernel allows compaction of mlocked pages, so `mlock`
+alone would not protect a physical PFN. The experiment now holds the marker
+page through a separate unread `vmsplice` pipe and checks two changing
+`pipe_buffer.len` values via `FIONREAD` before a read or write dereferences
+its ops pointer. The nonexploit `pincheck` mode passed on the BZK6 phone:
+`vmsplice`, `FIONREAD`, and a mutable page behaved as expected without a
+reboot or SELinux change. The guards have not yet been exercised in a
+TimerRoot run. The phone recovered after the panic and the existing DFRoot
+temporary root remained usable; there is still no KernelSU handoff proof.
+
+DFRoot's working handoff is not merely `uid=0` followed by `ksud`: its
+temporary `dfroot-android16-6.12.ko` first patches the Samsung
+`task_defex_enforce` and `task_defex_user_exec` checks (and SELinux as needed),
+then starts its bootstrap and the pinned `ksud` with `--allow-shell --kmi
+android16-6.12 --package-name me.weishu.kernelsu`. The TimerRoot branch can
+reuse the pinned daemon, KMI/package arguments, and staged environment, but
+its current shell path has not reproduced that policy stage. The latest
+TimerRoot loader script now passes the same KMI and Android environment; its
+earlier isolated bind attempt was denied by DEFEX while inheriting a log
+descriptor, and the descriptor fix has not yet been tested. Treat this as an
+unresolved Samsung handoff, not evidence that `ksud` itself is incompatible.
