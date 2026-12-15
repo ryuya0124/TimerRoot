@@ -3,9 +3,10 @@
 This is an isolated, unfinished native candidate for `SM-S948Q` build
 `S948QOPS1BZK6`. It is **not** an APK asset and the installed app cannot
 execute it. The `umhpipe` and `umhpipe-ksu` modes return 78 before the UAF.
-`umhread` is a diagnostic that changes its own kernel pipe pointer through
-the timer UAF, reads the workqueue chain, then parks; it must be followed by
-a normal device reboot. It does not launch a root helper.
+`umhread` changes its own kernel pipe pointer through the timer UAF, reads
+the workqueue chain, then parks; it must be followed by a normal device
+reboot. `umhproof` is a separate root proof candidate. It does not load a
+KernelSU backend, and its root outcome is not yet verified.
 
 `timer.c` is adapted from the MIT-licensed
 [SM-S936B CVE-2026-98260 implementation](https://github.com/k-o-n-t-o-r/sm-s936b-cve-2026-98260)
@@ -36,5 +37,29 @@ The physical Image discovery starts with the S26 Ultra placement reported in
 [OEMpocalypse Part 2](https://calif.io/research/oempocalypse-part-2), then
 checks each candidate against the exact Image header, kernel banner, and live
 `kimage_vaddr`/`kimage_voffset`. This physical base has **not** yet been
-verified on the Japanese BZK6 device. The marker-page-to-`struct page`
-conversion and full workqueue path also await a dedicated device run.
+verified on the Japanese BZK6 device.
+
+The first `umhread` run on a clean boot caused a kernel panic when its fake
+pipe buffer was read. Last-kmsg shows `pipe_read` calling
+`__arch_copy_to_user` with source `0xffffff592f548000`; the leaked marker
+PFN was `0x9af548`, whose expected direct-map address is
+`0xffffff892f548000`. The BZK6 Image's `copy_page_to_iter` computes the
+source with `0x00ffffd000000000 + (struct_page << 6)` before tagging the top
+byte. The difference traces to the inherited `VMEMMAP_BASE` constant. It
+has been changed to `0xfffffffec0000000`, and the `mapcheck` mode verifies
+the conversion without invoking the UAF. The corrected mapping passed on
+the device. On the second run, the marker read succeeded and the diagnostic
+found the live Image at `0xc7870000`, `events_unbound` workqueue
+`0xffffff8001cf8e00`, pool workqueue `0xffffff8001972200`, and worker pool
+`0xffffff8002479400`. It stopped at `UMH_DRY_READY`; no helper ran. The
+device then normally rebooted and returned with SELinux Enforcing and UID
+2000 for ADB shell.
+
+Before permitting a proof run, static disassembly identified another fatal
+path: `call_usermodehelper_exec_work` calls `kfree(info)` if its cleanup
+callback is NULL. Our fake `subprocess_info` is in a user-backed page and
+cannot be passed to `kfree`. The candidate now points cleanup to BZK6's
+`umh_keys_cleanup`, which has the expected CFI type and calls
+`key_put(info->data)`; `info->data` is explicitly NULL and BZK6's
+`key_put(NULL)` returns immediately. This avoids the direct invalid free,
+but the proof execution and worker teardown remain unverified.
