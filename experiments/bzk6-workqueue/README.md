@@ -172,3 +172,55 @@ and automatic SusFS stage may have increased concurrency before the native
 parent finished, but the unsafe worklist insertion must be redesigned before
 another run. Beta 2 blocks the path in the UI, preflight, and shell service.
 `logf` now flushes stdio before `fsync` so future diagnostic lines reach disk.
+
+## Native `request_module` alternative check (2026-12-16)
+
+The phone was first updated from beta 1 to beta 2. DFRoot supplied temporary
+root solely for a bounded kernel-behavior probe; TimerRoot's UAF was not run.
+The boot ID stayed `e8e2517e-be35-49c3-b57d-60076441fee6`, and SELinux
+remained Enforcing. `/proc/sys/kernel/modprobe` was initially empty. A root
+probe temporarily set it to either a harmless script under `/data/local/tmp`
+or `/system/bin/true`, invoked unsupported socket families and protocols, and
+restored the empty value with a shell trap and a four-second fallback timer.
+
+An isolated tracefs instance recorded nine calls into `__request_module`.
+With the temporary path configured, `security_kernel_module_request`
+returned zero, and each call reached `call_usermodehelper_setup` and
+`call_usermodehelper_exec` (which returned zero). There was no
+`call_usermodehelper_exec_work` or `kernel_execve` event, and the harmless
+script's marker was not created. The trace instance and its kprobes were
+removed after each probe.
+
+Disassembly of the exact BZK6 Image explains the result:
+`call_usermodehelper_setup` stores a compile-time pointer into
+`subprocess_info.path` rather than the caller's path. The pointer addresses a
+single NUL byte in Image rodata at offset `0x19446ed`. This matches the
+Android common kernel's
+[`CONFIG_STATIC_USERMODEHELPER_PATH`](https://android.googlesource.com/kernel/common/+/d7df784e03c6bdd392ef317822de597f3cce350d/kernel/umh.c)
+behavior when
+configured as an empty string. `call_usermodehelper_exec` checks the first
+byte and returns zero without queuing work when it is empty. Thus changing
+`modprobe_path` cannot trigger the legitimate workqueue on this build. The
+route remains rejected; no live kernel code or rodata was patched.
+
+## DFRoot handoff audit
+
+The current TimerRoot `ksu-install.sh` is not DFRoot's post-execution chain.
+It stages a daemon and invokes `late-load` directly through an isolated bind
+mount. DFRoot's `exp.c` instead arranges for init to execute
+`/vendor/bin/insmod` on its KMI-matched module. `lkm/dfroot.c` patches the
+Samsung DEFEX checks and, when needed, SELinux checks; it then creates a
+usermode helper, explicitly replaces the empty static helper path with
+`/system/bin/sh`, and launches DFRoot's bootstrap. The bootstrap adopts the
+zygote environment, sets selected block devices read-only, optionally adds
+ordinary `disable` markers to modules, copies the selected daemon to
+`/data/local/tmp/.ksud-stage`, then calls `late-load` with the selected
+manager. Its `ksud start: SUCCESS` marker is the final result.
+
+Running just DFRoot's bootstrap from TimerRoot's UID 0 shell would still skip
+the module's Samsung policy changes. A faithful handoff must include the
+module loading stage and the bootstrap, with matching manager selection and
+staged assets. That downstream correction alone cannot remove TimerRoot's
+preceding unlocked worklist insertion race. Keep the BZK6 app gate closed
+until the kernel handoff mechanism itself is redesigned and physically
+validated.
