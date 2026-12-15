@@ -67,4 +67,19 @@ and was confirmed in the one-time `umhproof` run. The process produced a
 root-owned proof containing `uid=0(root)` and `ROOT_SHELL_OK`, restored
 SELinux Enforcing and its original pipe buffer, and then parked to hold one
 failed-plant zombie until the normal reboot. This proves temporary UID 0
-execution, not KernelSU installation. The KSU stage is still unverified.
+execution, not KernelSU installation.
+
+The first official KernelSU stage returned 1 without a module. Toybox
+`unshare -m` retained shared mount propagation, so the bind over
+`/system/bin/logcat` was visible outside the child namespace; the normal
+reboot restored the original Samsung file. The next stage used a native
+helper to isolate mounts, but Samsung DEFEX killed that executable from
+`/data/local/tmp` (`Safeplace violation`, exit 137). That run did not bind
+over `logcat` and also ended with a normal reboot. The current stage uses
+only Android's trusted `sh`, `unshare`, and `mount`, makes the child mount
+tree recursively slave, and refuses to bind if shared mount propagation
+remains. On its first run, all three bounded marker reclaim attempts failed
+to establish the fake pipe buffer; the last attempt returned the pipe's
+original one-byte `A` marker. The KSU script did not start. The candidate
+now checks `FIONREAD` after each reclaim and retries only if the original
+one-byte pipe state is intact. A fresh boot is required for another run.

