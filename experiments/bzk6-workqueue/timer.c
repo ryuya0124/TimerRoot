@@ -3473,42 +3473,6 @@ static int user_pipe_write(int fd, unsigned char *page,
     return (int)n;
 }
 
-/* Invoked by the root UMH script. Toybox unshare(1) leaves shared mount
- * propagation intact on this build; the first KSU attempt therefore exposed
- * the logcat bind mount outside its namespace. Do the propagation change with
- * the kernel API before creating any bind mount. */
-static int ksuhelper_main(void)
-{
-    char *const argv[] = {
-        (char *)"/system/bin/logcat", (char *)"late-load",
-        (char *)"--allow-shell", (char *)"--package-name",
-        (char *)"me.weishu.kernelsu", NULL
-    };
-    extern char **environ;
-
-    if (getuid() != 0 || geteuid() != 0)
-        return 77;
-    if (unshare(CLONE_NEWNS) != 0)
-    {
-        logf("[-] ksuhelper unshare failed errno=%d\n", errno);
-        return 11;
-    }
-    if (mount(NULL, "/", NULL, MS_REC | MS_PRIVATE, NULL) != 0)
-    {
-        logf("[-] ksuhelper private mount tree failed errno=%d\n", errno);
-        return 12;
-    }
-    if (mount(KSU_LOADER_PATH, "/system/bin/logcat", NULL, MS_BIND, NULL) != 0)
-    {
-        logf("[-] ksuhelper bind mount failed errno=%d\n", errno);
-        return 13;
-    }
-    logf("[+] ksuhelper private bind ready\n");
-    execve("/system/bin/logcat", argv, environ);
-    logf("[-] ksuhelper execve failed errno=%d\n", errno);
-    return 14;
-}
-
 int main(int argc, char **argv)
 {
     unsigned char *raw;
@@ -3527,8 +3491,6 @@ int main(int argc, char **argv)
         return setshell_main(argc > 2 ? argv[2] : "shell");
     if (argc > 1 && !strcmp(argv[1], "setksu"))
         return setksu_main();
-    if (argc > 1 && !strcmp(argv[1], "ksuhelper"))
-        return ksuhelper_main();
 
     if (argc > 1 && !strcmp(argv[1], "shell"))
         shell_mode = 1;

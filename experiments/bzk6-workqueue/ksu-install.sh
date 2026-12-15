@@ -1,9 +1,8 @@
 #!/system/bin/sh
 # Invoked only by the BZK6 kernel-context UMH proof path. The bind mount is
-# private to this process and never changes a system partition.
+# made in a child mount namespace and never changes a system partition.
 
 KSUD=/data/local/tmp/ksud-s25u-kdp
-HELPER=/data/local/tmp/timer-bzk6-probe
 LOG=/data/local/tmp/ksu-install.log
 PROOF=/data/local/tmp/root-proof.txt
 WANT=ab76887f0e45cf68ed886897950493fad6a131693820eec55f6c58ebc355fe95
@@ -24,7 +23,6 @@ echo "start uid=$(/system/bin/id -u) ctx=$(/system/bin/cat /proc/self/attr/curre
 [ "$(/system/bin/id -u)" = 0 ] || fail "helper is not uid 0"
 [ "$(/system/bin/uname -r)" = "$EXPECTED_KERNEL" ] || fail "unexpected kernel"
 [ -f "$KSUD" ] || fail "ksud missing"
-[ -x "$HELPER" ] || fail "private mount helper missing"
 GOT=$(/system/bin/sha256sum "$KSUD" 2>/dev/null)
 GOT=${GOT%% *}
 [ "$GOT" = "$WANT" ] || fail "ksud hash mismatch"
@@ -46,9 +44,22 @@ printf 'context=' >&3
 /system/bin/cat /proc/self/attr/current >&3 2>/dev/null || fail "record context"
 echo >&3
 
-"$HELPER" ksuhelper
+/system/bin/unshare -m /system/bin/sh -c '
+    # Toybox unshare keeps shared mount propagation. Make the entire tree
+    # slave first so the logcat bind cannot propagate to other namespaces.
+    /system/bin/mount -o rslave none / || exit 10
+    if /system/bin/grep -q " shared:" /proc/self/mountinfo; then
+        echo "mount propagation still shared"
+        exit 12
+    fi
+    echo "mount propagation isolated"
+    /system/bin/mount --bind "$1" /system/bin/logcat || exit 11
+    echo "private bind ready"
+    /system/bin/logcat late-load --allow-shell \
+        --package-name me.weishu.kernelsu
+' ksu-loader "$KSUD"
 RC=$?
-echo "ksuhelper_rc=$RC"
+echo "loader_rc=$RC"
 (/system/bin/dmesg | /system/bin/tail -n 120) 2>&1 || true
 printf '%s\n' "$ORIG" >&4 || echo "kptr_restrict restore failed"
 exec 4>&-
