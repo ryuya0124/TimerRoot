@@ -116,6 +116,8 @@ public class UserService extends IUserService.Stub {
     private static final String BZK6_LOG = "/data/local/tmp/timer-bzk6-app.log";
     private static final String BZK6_KERNEL =
             "6.12.69-android16-6-p342046c-abogkiS948QOPS1BZK6-4k";
+    /** The live beta run corrupted a concurrent UFS work item. */
+    private static boolean bzk6WorkqueueReady() { return false; }
     private static final String WORK_DIR = "/data/local/tmp/w";
     private static final String KSUD = WORK_DIR + "/ksud";
     private static final String SU_CMD = "/data/local/tmp/timer-root-cmd.sh";
@@ -696,6 +698,8 @@ public class UserService extends IUserService.Stub {
     /** Stage only the verified BZK6 path; the general timer remains separate. */
     @Override
     public String prepareBzk6(String apkPath) {
+        if (!bzk6WorkqueueReady())
+            return "BZK6 workqueue execution is paused after a kernel worklist race";
         String problem = bzk6IdentityProblem();
         if (problem != null) return problem;
         if (suActiveOnce()) return "KernelSU is active; reboot before changing the BZK6 backend";
@@ -743,6 +747,8 @@ public class UserService extends IUserService.Stub {
 
     @Override
     public String runBzk6() {
+        if (!bzk6WorkqueueReady())
+            return "root shell failed: BZK6 workqueue execution is paused after a kernel worklist race";
         String problem = bzk6IdentityProblem();
         if (problem != null) return "root shell failed: " + problem;
         if (suActiveOnce()) return "root shell ready; KernelSU active (already loaded)";
@@ -1766,6 +1772,10 @@ public class UserService extends IUserService.Stub {
 
     @Override
     public String run(String args) {
+        if (AutoRoot.isS948QBzk6()
+                && !"target".equals(args) && !"selfcheck".equals(args)
+                && !"ids".equals(args))
+            return "BZK6 native execution is paused after a kernel worklist race";
         ConfCheck check = resolveConfArg();
         if (check.error != null) {
             return check.error;
@@ -1790,6 +1800,8 @@ public class UserService extends IUserService.Stub {
 
     @Override
     public String runDetached(String args) {
+        if (AutoRoot.isS948QBzk6())
+            return "start failed: BZK6 native execution is paused after a kernel worklist race";
         ConfCheck check = resolveConfArg();
         if (check.error != null) {
             return "start failed: " + check.error;
@@ -1927,6 +1939,8 @@ public class UserService extends IUserService.Stub {
 
     @Override
     public String openRoot() {
+        if (AutoRoot.isS948QBzk6())
+            return "root shell failed: BZK6 native execution is paused after a kernel worklist race";
         ConfCheck check = resolveConfArg();
         if (check.error != null) {
             return "root shell failed: " + check.error;

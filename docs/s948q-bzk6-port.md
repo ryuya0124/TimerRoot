@@ -6,8 +6,9 @@ itself a TimerRoot fork. The existing arrows/M08 branch is left as Git history.
 The first TimerRoot attempt on the S26 Ultra stopped during base calibration,
 before the UAF trigger. The BZK6 profile is packaged under `conf/samsung/`.
 The original credential-write route caused a Samsung KDP kernel panic. A
-separate workqueue route has now reached KernelSU and a UID 0 `su` shell on
-the exact BZK6 build. Its application integration is described below.
+separate workqueue route reached KernelSU and a UID 0 `su` shell on the exact
+BZK6 build. A subsequent app run loaded KernelSU-Next but panicked when a
+concurrent work item encountered a corrupted list. BZK6 execution is paused.
 
 ## Exact target and provenance
 
@@ -150,8 +151,8 @@ whose `samsung_package` values match each manager. The native code also
 accepts the selected package. Both managers were detected on the test phone,
 and the corresponding `ksud` hash was verified after switching and preparing
 each option. The official KernelSU pair was exercised through the BZK6
-workqueue experiment and returned a working `su` shell. The Next pair and
-the app-integrated launch are not yet physically verified.
+workqueue experiment and returned a working `su` shell. The Next pair was
+loaded by the app, but that boot ended in the worklist panic described below.
 
 The optional SUSFS Guard 2.4.0 module and its loader/status helpers were
 copied from DFRoot. Their SHA-256 hashes are checked before use. On the
@@ -161,9 +162,9 @@ Galaxy TimerRoot itself has not yet loaded this module after its own root run.
 
 The new primary UI and Galaxy workflow are Kotlin/Material 3. The existing
 Java service and native exploit remain in place. The BZK6 manual workflow
-checks the exact device, kernel, and selected manager, then stages and runs
-the separate workqueue binary after the user presses Run.
-Its automatic boot execution remains blocked pending an application-path test.
+checks the exact device, kernel, and selected manager. The workqueue code is
+integrated, but manual and automatic execution are paused pending a safe
+worklist insertion method.
 
 ## Workqueue route
 
@@ -176,6 +177,14 @@ offsets: BZK6 BTF gives `workqueue_struct.dfl_pwq=0xc0` instead of `0x110`,
 `pool_workqueue.nr_active=0x60` instead of `0x5c`, and
 `subprocess_info.complete=0x20` instead of `0x30`. The implementation and
 physical run are recorded in [the BZK6 experiment](../experiments/bzk6-workqueue/README.md).
+
+The 2026-12-16 app run selected KernelSU-Next and briefly reported KernelSU
+active. The next boot's `dumpstate_latest_lastkmsg` records `list_del
+corruption` in `work_grab_pending` while UFS cancelled another work item.
+Its `prev` was the same worker-pool list head (`0xffffff8002479428`) that
+TimerRoot had overwritten. A readback of an empty list before insertion did
+not protect against another producer enqueuing concurrently. Beta 2 blocks
+BZK6 execution in the UI, preflight, and shell service.
 
 `tools/galaxy-profile` reproduces the Image/BTF/kallsyms call-order and layout
 checks in Go. The raw firmware files and full symbol snapshot remain outside

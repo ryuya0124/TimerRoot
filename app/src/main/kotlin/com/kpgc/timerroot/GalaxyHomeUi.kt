@@ -177,8 +177,8 @@ object GalaxyHomeUi {
     @JvmStatic
     fun rootPausedLabel(context: Context): String = translate(
         context.resources.configuration.locales[0],
-        "Samsung KDP によるカーネルパニックを確認したため、このビルドの root 実行を停止しています。",
-        "Root execution on this build is paused after a Samsung KDP kernel panic.")
+        "workqueue の競合でカーネルパニックが発生したため、このビルドの root 実行を停止しています。",
+        "Root execution on this build is paused after a workqueue race caused a kernel panic.")
 
     @JvmStatic
     fun preparingLabel(context: Context): String = translate(
@@ -363,8 +363,8 @@ object GalaxyHomeUi {
                     Text(tr("このビルドの root 実行は停止中", "Root is paused on this build"),
                         style = MaterialTheme.typography.titleMedium)
                     Spacer(Modifier.height(6.dp))
-                    Text(tr("前回の実行で Samsung KDP 保護によるカーネルパニックが発生しました。原因を修正するまで、この端末での root 実行を停止しています。",
-                        "The previous run caused a Samsung KDP kernel panic. Root execution on this device is paused until the cause is fixed."),
+                    Text(tr("前回の実行で workqueue の競合によるカーネルパニックが発生しました。修正が済むまで、この端末での root 実行を停止しています。",
+                        "The previous run caused a workqueue race and kernel panic. Root execution on this device is paused until it is fixed."),
                         style = MaterialTheme.typography.bodyMedium)
                 }
             }
@@ -599,8 +599,8 @@ object GalaxyHomeUi {
         "Temporary root" to "임시 루트", "Result shown in status and log" to "결과는 상태와 로그에 표시",
         "This build is under verification" to "이 빌드는 검증 중입니다",
         "BZK6 root is paused" to "BZK6 루트 실행 중지", "Root is paused on this build" to "이 빌드에서 루트 실행이 중지되었습니다",
-        "The previous run caused a Samsung KDP kernel panic. Root execution on this device is paused until the cause is fixed." to
-            "이전 실행에서 Samsung KDP 커널 패닉이 발생했습니다. 원인을 수정할 때까지 이 기기에서 루트 실행을 중지합니다.",
+        "The previous run caused a workqueue race and kernel panic. Root execution on this device is paused until it is fixed." to
+            "이전 실행에서 workqueue 경합으로 커널 패닉이 발생했습니다. 수정될 때까지 이 기기에서 루트 실행을 중지합니다.",
         "Start temporary root" to "임시 루트 시작", "Prepare" to "준비",
         "Preparing…" to "준비 중…", "Preparation complete" to "준비 완료",
         "Preparation failed. Check the log." to "준비에 실패했습니다. 로그를 확인하세요.",
@@ -646,7 +646,7 @@ object GalaxyHomeUi {
         "The previous run failed or was interrupted. Fully reboot the device before retrying." to
             "이전 실행이 실패하거나 중단되었습니다. 재시도하려면 기기를 완전히 재시작하세요.",
         "Running…" to "실행 중…", "Retry after reboot" to "재시작 후 재시도",
-        "Root execution on this build is paused after a Samsung KDP kernel panic." to "Samsung KDP 커널 패닉으로 이 빌드의 루트 실행을 중지했습니다.",
+        "Root execution on this build is paused after a workqueue race caused a kernel panic." to "workqueue 경합으로 커널 패닉이 발생하여 이 빌드의 루트 실행을 중지했습니다.",
         "Shizuku access granted" to "Shizuku 권한을 허용했습니다", "Shizuku access denied" to "Shizuku 권한이 거부되었습니다",
         "Shizuku access is required for that" to "이 작업에는 Shizuku 권한이 필요합니다",
         "Starting Shizuku..." to "Shizuku 시작 중…", "Grant Shizuku access, then press again" to "Shizuku 권한을 허용한 뒤 다시 누르세요",
@@ -672,8 +672,8 @@ object GalaxyHomeUi {
         "Temporary root" to "临时 Root", "Result shown in status and log" to "结果显示在状态和日志中",
         "This build is under verification" to "此版本正在验证",
         "BZK6 root is paused" to "BZK6 Root 已暂停", "Root is paused on this build" to "此版本的 Root 已暂停",
-        "The previous run caused a Samsung KDP kernel panic. Root execution on this device is paused until the cause is fixed." to
-            "上次运行触发了 Samsung KDP 内核崩溃。修复原因前暂停此设备的 Root 运行。",
+        "The previous run caused a workqueue race and kernel panic. Root execution on this device is paused until it is fixed." to
+            "上次运行因 workqueue 竞争触发内核崩溃。修复前暂停此设备的 Root 运行。",
         "Start temporary root" to "启动临时 Root", "Prepare" to "准备",
         "Preparing…" to "准备中…", "Preparation complete" to "准备完成",
         "Preparation failed. Check the log." to "准备失败，请查看日志。",
@@ -719,7 +719,7 @@ object GalaxyHomeUi {
         "The previous run failed or was interrupted. Fully reboot the device before retrying." to
             "上次运行失败或中断。请完整重启设备后重试。",
         "Running…" to "运行中…", "Retry after reboot" to "重启后重试",
-        "Root execution on this build is paused after a Samsung KDP kernel panic." to "由于 Samsung KDP 内核崩溃，已暂停此版本的 Root 运行。",
+        "Root execution on this build is paused after a workqueue race caused a kernel panic." to "由于 workqueue 竞争触发内核崩溃，已暂停此版本的 Root 运行。",
         "Shizuku access granted" to "已授予 Shizuku 权限", "Shizuku access denied" to "Shizuku 权限被拒绝",
         "Shizuku access is required for that" to "此操作需要 Shizuku 权限",
         "Starting Shizuku..." to "正在启动 Shizuku…", "Grant Shizuku access, then press again" to "授予 Shizuku 权限后再按一次",
@@ -745,8 +745,8 @@ object GalaxyHomeUi {
         "Temporary root" to "暫時 Root", "Result shown in status and log" to "結果顯示於狀態與記錄",
         "This build is under verification" to "此版本正在驗證",
         "BZK6 root is paused" to "BZK6 Root 已暫停", "Root is paused on this build" to "此版本的 Root 已暫停",
-        "The previous run caused a Samsung KDP kernel panic. Root execution on this device is paused until the cause is fixed." to
-            "上次執行觸發了 Samsung KDP 核心當機。修正原因前暫停此裝置的 Root 執行。",
+        "The previous run caused a workqueue race and kernel panic. Root execution on this device is paused until it is fixed." to
+            "上次執行因 workqueue 競爭觸發核心當機。修正前暫停此裝置的 Root 執行。",
         "Start temporary root" to "啟動暫時 Root", "Prepare" to "準備",
         "Preparing…" to "準備中…", "Preparation complete" to "準備完成",
         "Preparation failed. Check the log." to "準備失敗，請查看記錄。",
@@ -792,7 +792,7 @@ object GalaxyHomeUi {
         "The previous run failed or was interrupted. Fully reboot the device before retrying." to
             "上次執行失敗或中斷。請完整重新啟動裝置後重試。",
         "Running…" to "執行中…", "Retry after reboot" to "重新啟動後重試",
-        "Root execution on this build is paused after a Samsung KDP kernel panic." to "因 Samsung KDP 核心崩潰，已暫停此版本的 Root 執行。",
+        "Root execution on this build is paused after a workqueue race caused a kernel panic." to "因 workqueue 競爭觸發核心當機，已暫停此版本的 Root 執行。",
         "Shizuku access granted" to "已授予 Shizuku 權限", "Shizuku access denied" to "Shizuku 權限遭拒",
         "Shizuku access is required for that" to "此操作需要 Shizuku 權限",
         "Starting Shizuku..." to "正在啟動 Shizuku…", "Grant Shizuku access, then press again" to "授予 Shizuku 權限後再按一次",

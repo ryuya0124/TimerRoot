@@ -673,7 +673,7 @@ public class AutoRootService extends Service {
             }
         }
         if (AutoRoot.isS948QBzk6()) {
-            return "BZK6 profile is still under verification; auto-root was not started";
+            return "BZK6 workqueue execution is paused after a kernel worklist race";
         }
         show("Auto-root", samsung ? "running the Samsung chain..."
                 : "running the exploit...");

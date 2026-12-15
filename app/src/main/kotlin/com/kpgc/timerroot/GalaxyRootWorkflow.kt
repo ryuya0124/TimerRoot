@@ -16,7 +16,7 @@ object GalaxyRootWorkflow {
     fun prepareManual(context: Context, service: IUserService, log: Consumer<String>): String {
         service.setManagerPackage(AutoRoot.s948qManager(context))
         if (AutoRoot.isS948QBzk6()) {
-            val staged = service.prepareBzk6(context.packageCodePath)
+            val staged = "BZK6 workqueue execution is paused after a kernel worklist race"
             log.accept(staged)
             return staged
         }

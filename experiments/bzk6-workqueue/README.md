@@ -154,5 +154,21 @@ after KernelSU became available. The parent logged `KERNELSU_MISSING` when
 the proof marker was not written; that message did not reflect the live
 KernelSU state. The local script now redirects loader output to `/dev/null`
 instead of capturing it, and the parent distinguishes a live control channel
-with a missing proof marker. This correction has not yet had a fresh-boot
-physical run. It has not been installed into the app or packaged as an APK.
+with a missing proof marker. The revised script and workqueue binary were
+packaged into the app for one physical KernelSU-Next run.
+
+On boot `f1dbb03f-0a55-4460-ba39-5a552e325a37`, the app selected
+KernelSU-Next, staged its pinned daemon and ran `umhpipe-ksu`. The UI briefly
+reported KernelSU active, then the phone panicked and rebooted. The next
+boot's last-kmsg records `list_del corruption` in `work_grab_pending` during
+`ufshcd_suspend_clkscaling`, with `prev=0xffffff8002479428`: the same worker
+pool list head TimerRoot modified. The UFS item expected its own list entry
+but found the empty head. This is consistent with another producer adding
+work concurrently with TimerRoot's unlocked insertion or the worker's
+consumption of the fake item. The trace proves worklist corruption; it does
+not establish the exact interleaving. KernelSU-Next itself loaded, and the
+panic stack does not name its code or SusFS. The app's early success return
+and automatic SusFS stage may have increased concurrency before the native
+parent finished, but the unsafe worklist insertion must be redesigned before
+another run. Beta 2 blocks the path in the UI, preflight, and shell service.
+`logf` now flushes stdio before `fsync` so future diagnostic lines reach disk.

@@ -363,6 +363,7 @@ static void logf(const char *fmt, ...)
     va_start(ap, fmt);
     vprintf(fmt, ap);
     va_end(ap);
+    (void)fflush(stdout);
     (void)fsync(STDOUT_FILENO);
 }
 

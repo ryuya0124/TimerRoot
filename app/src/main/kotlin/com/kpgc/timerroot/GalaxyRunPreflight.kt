@@ -6,12 +6,18 @@ import android.content.Context
 object GalaxyRunPreflight {
     data class Result(val ok: Boolean, val message: String, val samsung: Boolean)
 
+    /** The physical beta run exposed an unlocked worklist insertion race. */
+    private fun bzk6WorkqueueReady(): Boolean = false
+
     @JvmStatic
     fun prepare(context: Context, service: IUserService): Result {
         val galaxy = AutoRoot.isS948QBzk6()
         val selectedManager = AutoRoot.s948qManager(context)
         service.setManagerPackage(selectedManager)
         if (galaxy) {
+            if (!bzk6WorkqueueReady()) return Result(false,
+                "BZK6 workqueue execution is paused after a kernel worklist race caused a reboot.",
+                true)
             // The workqueue route has its own exact-build identity check and
             // does not consume a generic or pinned conf from the older timer.
             service.setProfileOverride(null)
