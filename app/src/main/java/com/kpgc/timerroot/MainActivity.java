@@ -280,11 +280,19 @@ public class MainActivity extends ComponentActivity {
          * empty below v31 and fully dynamic on v31+, and applyStyle on the
          * activity theme is deterministic.)
          */
+        boolean dark = (getResources().getConfiguration().uiMode
+                & android.content.res.Configuration.UI_MODE_NIGHT_MASK)
+                == android.content.res.Configuration.UI_MODE_NIGHT_YES;
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            getTheme().applyStyle(
-                    com.google.android.material.R.style
-                            .ThemeOverlay_Material3_DynamicColors_Dark, true);
+            getTheme().applyStyle(dark
+                    ? com.google.android.material.R.style.ThemeOverlay_Material3_DynamicColors_Dark
+                    : com.google.android.material.R.style.ThemeOverlay_Material3_DynamicColors_Light,
+                    true);
         }
+        androidx.core.view.WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView())
+                .setAppearanceLightStatusBars(!dark);
+        androidx.core.view.WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView())
+                .setAppearanceLightNavigationBars(!dark);
         initColors();
 
         final FrameLayout root = new FrameLayout(this);
@@ -2519,13 +2527,15 @@ public class MainActivity extends ComponentActivity {
             addLog("Shizuku is not installed");
             toast(GalaxyHomeUi.shizukuToast(this, "Install Shizuku first"));
             new MaterialAlertDialogBuilder(this)
-                    .setTitle("Shizuku is not installed")
-                    .setMessage("Galaxy TimerRoot runs the exploit through Shizuku, and"
-                            + " Shizuku is not on this device.\n\n"
-                            + "Install it from github.com/RikkaApps/Shizuku/"
-                            + "releases, open it once and give it"
-                            + " wireless-debugging access, then press this"
-                            + " button again.")
+                    .setTitle(AdvancedSettingsUi.localize(this,
+                            "Shizuku is not installed", "Shizuku がインストールされていません",
+                            "Shizuku가 설치되지 않았습니다", "未安装 Shizuku", "未安裝 Shizuku"))
+                    .setMessage(AdvancedSettingsUi.localize(this,
+                            "Galaxy TimerRoot uses Shizuku to run. Install Shizuku from github.com/RikkaApps/Shizuku/releases, start it with wireless debugging, then try again.",
+                            "Galaxy TimerRoot の実行には Shizuku が必要です。github.com/RikkaApps/Shizuku/releases からインストールし、ワイヤレスデバッグで起動してから再試行してください。",
+                            "Galaxy TimerRoot를 실행하려면 Shizuku가 필요합니다. github.com/RikkaApps/Shizuku/releases에서 설치하고 무선 디버깅으로 시작한 후 다시 시도하세요.",
+                            "Galaxy TimerRoot 需要 Shizuku。请从 github.com/RikkaApps/Shizuku/releases 安装，通过无线调试启动后重试。",
+                            "Galaxy TimerRoot 需要 Shizuku。請從 github.com/RikkaApps/Shizuku/releases 安裝，透過無線偵錯啟動後重試。"))
                     .setPositiveButton("OK", null)
                     .show();
             return;
@@ -2627,14 +2637,15 @@ public class MainActivity extends ComponentActivity {
     private void showBinderRoundTripDialog() {
         dismissRoundTripDialog();
         roundTripDialog = new MaterialAlertDialogBuilder(this)
-                .setTitle("Shizuku is running")
-                .setMessage("Shizuku has started but has not handed Galaxy TimerRoot"
-                        + " access yet, and the automatic reconnect did not"
-                        + " take.\n\n"
-                        + "Leave Galaxy TimerRoot and come back once - home, then the"
-                        + " app icon or Recents - and it connects on its own:"
-                        + " no permission tap, no Shizuku app."
-                        + "\n\nThis happens once per start, not on every use.")
+                .setTitle(AdvancedSettingsUi.localize(this,
+                        "Shizuku is running", "Shizuku は起動しています",
+                        "Shizuku가 실행 중입니다", "Shizuku 正在运行", "Shizuku 正在執行"))
+                .setMessage(AdvancedSettingsUi.localize(this,
+                        "Shizuku started, but the app could not reconnect automatically. Go to Home, then return to Galaxy TimerRoot once from its icon or Recents. It should connect without another permission prompt.",
+                        "Shizuku は起動しましたが、アプリは自動再接続できませんでした。一度ホームへ戻り、アイコンまたは履歴から Galaxy TimerRoot を開き直してください。追加の権限操作なしで接続します。",
+                        "Shizuku가 시작되었지만 앱이 자동으로 다시 연결하지 못했습니다. 홈으로 이동한 뒤 아이콘이나 최근 앱에서 Galaxy TimerRoot로 돌아오세요. 추가 권한 요청 없이 연결됩니다.",
+                        "Shizuku 已启动，但应用未能自动重新连接。请返回主屏幕，再从图标或最近使用的应用打开 Galaxy TimerRoot。无需再次授权即可连接。",
+                        "Shizuku 已啟動，但應用程式未能自動重新連線。請返回主畫面，再從圖示或最近使用的應用程式開啟 Galaxy TimerRoot。無須再次授權即可連線。"))
                 .setPositiveButton("OK", (d, w) -> roundTripDialog = null)
                 .setOnDismissListener(d -> roundTripDialog = null)
                 .show();
@@ -4774,7 +4785,12 @@ public class MainActivity extends ComponentActivity {
         updateAutoRootUi();
         addLog("keep SELinux permissive " + (enabled ? "enabled" : "disabled"));
         if (!enabled) {
-            toast("SELinux will stay at whatever state KernelSU sets");
+            toast(AdvancedSettingsUi.localize(this,
+                    "SELinux will stay in the state KernelSU sets",
+                    "SELinux は KernelSU が設定した状態を維持します",
+                    "SELinux는 KernelSU가 설정한 상태를 유지합니다",
+                    "SELinux 将保持 KernelSU 设置的状态",
+                    "SELinux 將維持 KernelSU 設定的狀態"));
         }
     }
 

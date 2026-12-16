@@ -585,14 +585,11 @@ final class AutoRoot {
         prefs(context).edit().putBoolean(KEY_SOFT_RESTART, enabled).commit();
     }
 
-    /**
-     * True when SELinux should be switched back to permissive after KernelSU
-     * is loaded. Defaults to on: the exploit's own write is overwritten by
-     * KernelSU's module init, and a permissive kernel is what the shell-domain
-     * root and most root apps expect.
-     */
+    /** Keep permissive only when explicitly selected on the validated BZK6 port.
+     * Its late-loaded KernelSU works with SELinux enforcing. Other profiles
+     * retain their previous default until verified independently. */
     static boolean keepPermissiveEnabled(Context context) {
-        return prefs(context).getBoolean(KEY_KEEP_PERMISSIVE, true);
+        return prefs(context).getBoolean(KEY_KEEP_PERMISSIVE, !isS948QBzk6());
     }
 
     static void setKeepPermissiveEnabled(Context context, boolean enabled) {

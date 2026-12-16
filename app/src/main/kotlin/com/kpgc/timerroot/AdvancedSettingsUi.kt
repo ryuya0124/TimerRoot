@@ -102,6 +102,46 @@ object AdvancedSettingsUi {
         }
     }
 
+    @JvmStatic
+    fun pageTitle(context: Context, page: String): String {
+        val words = when {
+            page.startsWith("picker") -> w("Choose profile", "プロファイルを選択", "프로필 선택", "选择配置", "選擇設定檔")
+            page == "exploit" -> w("Exploit settings", "実行ファイル", "실행 파일", "漏洞程序", "執行檔")
+            page == "profile" -> w("Profile settings", "プロファイル", "프로필", "配置文件", "設定檔")
+            page == "root" -> w("Root settings", "root 設定", "루트 설정", "Root 设置", "Root 設定")
+            page == "misc" -> w("Other settings", "その他", "기타", "其他", "其他")
+            page == "about" -> w("About", "アプリについて", "앱 정보", "关于", "關於")
+            else -> w("Advanced settings", "詳細設定", "고급 설정", "高级设置", "進階設定")
+        }
+        return words.inLocale(context.resources.configuration.locales[0])
+    }
+
+    @Composable
+    fun Index(context: Context, onPage: (String) -> Unit) {
+        val locale = context.resources.configuration.locales[0]
+        categoryRow(w("Exploit settings", "実行ファイル", "실행 파일", "漏洞程序", "執行檔"),
+            w("Shizuku, binary and backups", "Shizuku・バイナリ・バックアップ", "Shizuku·바이너리·백업", "Shizuku、程序与备份", "Shizuku、程式與備份"), locale) { onPage("exploit") }
+        categoryRow(w("Profile settings", "プロファイル", "프로필", "配置文件", "設定檔"),
+            w("Kernel profile and device mode", "カーネル設定と端末モード", "커널 프로필과 기기 모드", "内核配置与设备模式", "核心設定與裝置模式"), locale) { onPage("profile") }
+        categoryRow(w("Root settings", "root 設定", "루트 설정", "Root 设置", "Root 設定"),
+            w("Auto-root, SELinux and recovery", "自動起動・SELinux・復旧", "자동 루트·SELinux·복구", "自动 Root、SELinux 与恢复", "自動 Root、SELinux 與復原"), locale) { onPage("root") }
+        categoryRow(w("Other settings", "その他", "기타", "其他", "其他"),
+            w("Boot screen, logs and updates", "起動画面・ログ・更新", "부팅 화면·로그·업데이트", "启动画面、日志与更新", "啟動畫面、記錄與更新"), locale) { onPage("misc") }
+        categoryRow(w("About", "アプリについて", "앱 정보", "关于", "關於"),
+            w("Version, links and credits", "バージョン・リンク・クレジット", "버전·링크·제작진", "版本、链接与致谢", "版本、連結與致謝"), locale) { onPage("about") }
+    }
+
+    @Composable
+    private fun categoryRow(words: Words, detail: Words, locale: Locale, onClick: () -> Unit) {
+        ElevatedCard(modifier = Modifier.fillMaxWidth(), onClick = onClick) {
+            Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(words.inLocale(locale), style = MaterialTheme.typography.titleMedium)
+                note(detail, locale)
+            }
+        }
+    }
+
     @Composable
     fun Screen(context: Context, page: String, onPage: (String) -> Unit,
                onAction: (String, Boolean) -> Unit, rootAvailable: Boolean,
@@ -118,7 +158,6 @@ object AdvancedSettingsUi {
             }
         }
         if (page.startsWith("picker")) {
-            heading(w("Choose profile", "プロファイルを選択", "프로필 선택", "选择配置", "選擇設定檔"), locale)
             val list = runCatching { JSONObject(profileCatalogJson).optJSONArray("profiles") }.getOrNull()
             if (list == null) {
                 note(w("Connect Shizuku to load profiles.", "プロファイルを読むには Shizuku に接続してください。", "프로필을 읽으려면 Shizuku에 연결하세요.", "连接 Shizuku 后加载配置。", "連線 Shizuku 後載入設定檔。"), locale)
@@ -173,21 +212,9 @@ object AdvancedSettingsUi {
         }
         when (page) {
             "index" -> {
-                Text(w("Advanced settings", "詳細設定", "고급 설정", "高级设置", "進階設定").inLocale(locale),
-                    style = MaterialTheme.typography.headlineSmall)
-                indexRow(w("Exploit settings", "実行ファイル", "실행 파일", "漏洞程序", "執行檔"),
-                    w("Shizuku, binary and backups", "Shizuku・バイナリ・バックアップ", "Shizuku·바이너리·백업", "Shizuku、程序与备份", "Shizuku、程式與備份"), locale) { onPage("exploit") }
-                indexRow(w("Profile settings", "プロファイル", "프로필", "配置文件", "設定檔"),
-                    w("Kernel profile and device mode", "カーネル設定と端末モード", "커널 프로필과 기기 모드", "内核配置与设备模式", "核心設定與裝置模式"), locale) { onPage("profile") }
-                indexRow(w("Root settings", "root 設定", "루트 설정", "Root 设置", "Root 設定"),
-                    w("Auto-root, SELinux and recovery", "自動起動・SELinux・復旧", "자동 루트·SELinux·복구", "自动 Root、SELinux 与恢复", "自動 Root、SELinux 與復原"), locale) { onPage("root") }
-                indexRow(w("Other settings", "その他", "기타", "其他", "其他"),
-                    w("Boot screen, logs and updates", "起動画面・ログ・更新", "부팅 화면·로그·업데이트", "启动画面、日志与更新", "啟動畫面、記錄與更新"), locale) { onPage("misc") }
-                indexRow(w("About", "アプリについて", "앱 정보", "关于", "關於"),
-                    w("Version, links and credits", "バージョン・リンク・クレジット", "버전·링크·제작진", "版本、链接与致谢", "版本、連結與致謝"), locale) { onPage("about") }
+                Index(context, onPage)
             }
             "exploit" -> {
-                heading(w("Exploit settings", "実行ファイル", "실행 파일", "漏洞程序", "執行檔"), locale)
                 section(w("Shizuku access", "Shizuku 接続", "Shizuku 연결", "Shizuku 连接", "Shizuku 連線"), locale) {
                     note(w("The exploit runs through Shizuku as the shell user. Grant this app access first.",
                         "実行には Shizuku を使います。先にこのアプリへ権限を許可してください。",
@@ -233,7 +260,6 @@ object AdvancedSettingsUi {
                 }
             }
             "profile" -> {
-                heading(w("Profile settings", "プロファイル", "프로필", "配置文件", "設定檔"), locale)
                 section(w("Device mode", "端末モード", "기기 모드", "设备模式", "裝置模式"), locale) {
                     toggle(w("Samsung mode", "Samsung モード", "Samsung 모드", "Samsung 模式", "Samsung 模式"),
                         w("DEFEX / KDP path", "DEFEX / KDP 経路", "DEFEX / KDP 경로", "DEFEX / KDP 路径", "DEFEX / KDP 路徑"), locale,
@@ -266,7 +292,6 @@ object AdvancedSettingsUi {
                 }
             }
             "root" -> {
-                heading(w("Root settings", "root 設定", "루트 설정", "Root 设置", "Root 設定"), locale)
                 section(w("Auto-root", "自動 root", "자동 루트", "自动 Root", "自動 Root"), locale) {
                     toggle(w("Auto-root", "自動 root", "자동 루트", "自动 Root", "自動 Root"),
                         w("Run once per full device boot", "端末の通常起動ごとに1回実行", "기기 부팅마다 한 번 실행", "每次完整启动运行一次", "每次完整啟動執行一次"), locale,
@@ -276,12 +301,18 @@ object AdvancedSettingsUi {
                         action(w("Install channel", "起動経路を設定", "시작 경로 설정", "设置启动通道", "設定啟動通道"), locale,
                             enabled = rootAvailable) { act("install-channel") }
                     }
+                    if (!rootAvailable) note(w("Install channel requires active root.", "起動経路の設定には有効な root が必要です。", "시작 경로 설정에는 활성 루트가 필요합니다.", "设置启动通道需要已启用的 Root。", "設定啟動通道需要已啟用的 Root。"), locale)
                     action(w("Auto-root log", "自動 root のログ", "자동 루트 로그", "自动 Root 日志", "自動 Root 記錄"), locale) { act("auto-log") }
                 }
                 section(w("SELinux", "SELinux", "SELinux", "SELinux", "SELinux"), locale) {
                     toggle(w("Keep SELinux permissive", "SELinux を Permissive に維持", "SELinux Permissive 유지", "保持 SELinux Permissive", "維持 SELinux Permissive"),
                         w("Apply setenforce 0 after KernelSU loads", "KernelSU 読み込み後に setenforce 0 を実行", "KernelSU 로드 후 setenforce 0 실행", "KernelSU 加载后执行 setenforce 0", "KernelSU 載入後執行 setenforce 0"), locale,
                         AutoRoot.keepPermissiveEnabled(context)) { onAction("permissive", it) }
+                    note(w("Leave this off to use SELinux Enforcing after KernelSU loads. Enable only if a device needs Permissive for root apps.",
+                        "KernelSU 読み込み後に Enforcing を使う場合はオフにします。root アプリに Permissive が必要な端末だけオンにしてください。",
+                        "KernelSU 로드 후 Enforcing을 사용하려면 끄세요. 루트 앱에 Permissive가 필요한 기기에서만 켜세요.",
+                        "关闭后，KernelSU 加载完成会使用 Enforcing。仅在设备的 Root 应用需要 Permissive 时开启。",
+                        "關閉後，KernelSU 載入完成會使用 Enforcing。僅在裝置的 Root 應用需要 Permissive 時開啟。"), locale)
                 }
                 section(w("Restart", "再起動", "재시작", "重启", "重新啟動"), locale) {
                     toggle(w("Auto soft restart", "自動ソフト再起動", "자동 소프트 재시작", "自动软重启", "自動軟重啟"),
@@ -302,7 +333,6 @@ object AdvancedSettingsUi {
                 }
             }
             "misc" -> {
-                heading(w("Other settings", "その他", "기타", "其他", "其他"), locale)
                 section(w("Boot screen", "起動画面", "부팅 화면", "启动画面", "啟動畫面"), locale) {
                     toggle(w("Boot status screen", "起動状態を表示", "부팅 상태 화면", "启动状态画面", "啟動狀態畫面"),
                         w("Show progress above the lock screen", "ロック画面上に進行状況を表示", "잠금 화면 위에 진행 상황 표시", "在锁屏上显示进度", "在鎖定畫面上顯示進度"), locale,
@@ -348,7 +378,6 @@ object AdvancedSettingsUi {
                 }
             }
             "about" -> {
-                heading(w("About", "アプリについて", "앱 정보", "关于", "關於"), locale)
                 section(w("Galaxy TimerRoot", "Galaxy TimerRoot", "Galaxy TimerRoot", "Galaxy TimerRoot", "Galaxy TimerRoot"), locale) {
                     Text("${context.packageName} · ${context.packageManager.getPackageInfo(context.packageName, 0).versionName}")
                     note(w("Temporary root for supported kernels. Source and issue tracker are on GitHub.",

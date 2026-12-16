@@ -1,14 +1,14 @@
 <?xml version="1.0" encoding="utf-8" ?>
 <resources>
     <!--
-        Material 3 dark theme. The UI is still drawn in code, but every
+        Material 3 day/night theme. The UI is still drawn in code, but every
         surface, control and dialog now resolves Material You color roles
         from the theme. On Android 12+ MainActivity additionally applies
         the dynamic color overlay, so the palette follows the wallpaper;
         the brand-green tokens above remain the fallback on API 30.
         Transparent system bars let the tonal surface reach the edges.
     -->
-    <style name="AppTheme" parent="Theme.Material3.Dark.NoActionBar">
+    <style name="AppTheme" parent="Theme.Material3.DayNight.NoActionBar">
         <item name="colorPrimary">@color/seed_primary</item>
         <item name="colorOnPrimary">@color/seed_on_primary</item>
         <item name="colorPrimaryContainer">@color/seed_primary_container</item>
