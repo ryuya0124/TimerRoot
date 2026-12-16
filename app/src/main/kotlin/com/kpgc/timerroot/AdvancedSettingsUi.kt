@@ -308,11 +308,11 @@ object AdvancedSettingsUi {
                     toggle(w("Keep SELinux permissive", "SELinux を Permissive に維持", "SELinux Permissive 유지", "保持 SELinux Permissive", "維持 SELinux Permissive"),
                         w("Apply setenforce 0 after KernelSU loads", "KernelSU 読み込み後に setenforce 0 を実行", "KernelSU 로드 후 setenforce 0 실행", "KernelSU 加载后执行 setenforce 0", "KernelSU 載入後執行 setenforce 0"), locale,
                         AutoRoot.keepPermissiveEnabled(context)) { onAction("permissive", it) }
-                    note(w("Leave this off to use SELinux Enforcing after KernelSU loads. Enable only if a device needs Permissive for root apps.",
-                        "KernelSU 読み込み後に Enforcing を使う場合はオフにします。root アプリに Permissive が必要な端末だけオンにしてください。",
-                        "KernelSU 로드 후 Enforcing을 사용하려면 끄세요. 루트 앱에 Permissive가 필요한 기기에서만 켜세요.",
-                        "关闭后，KernelSU 加载完成会使用 Enforcing。仅在设备的 Root 应用需要 Permissive 时开启。",
-                        "關閉後，KernelSU 載入完成會使用 Enforcing。僅在裝置的 Root 應用需要 Permissive 時開啟。"), locale)
+                    note(w("Off: this app does not force Permissive after KernelSU loads. The final SELinux state depends on the kernel and KernelSU.",
+                        "オフなら KernelSU 読み込み後にこのアプリから Permissive を強制しません。最終状態はカーネルと KernelSU によって決まります。",
+                        "끄면 KernelSU 로드 후 이 앱이 Permissive를 강제하지 않습니다. 최종 SELinux 상태는 커널과 KernelSU에 따라 달라집니다.",
+                        "关闭后，此应用不会在 KernelSU 加载后强制设为 Permissive。最终 SELinux 状态取决于内核和 KernelSU。",
+                        "關閉後，此應用程式不會在 KernelSU 載入後強制設為 Permissive。最終 SELinux 狀態取決於核心與 KernelSU。"), locale)
                 }
                 section(w("Restart", "再起動", "재시작", "重启", "重新啟動"), locale) {
                     toggle(w("Auto soft restart", "自動ソフト再起動", "자동 소프트 재시작", "自动软重启", "自動軟重啟"),

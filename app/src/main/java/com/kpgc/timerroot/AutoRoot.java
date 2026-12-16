@@ -92,6 +92,8 @@ final class AutoRoot {
      * state the kernel and KernelSU settle on alone.
      */
     static final String KEY_KEEP_PERMISSIVE = "keep_permissive";
+    /** One-time reset of the former permissive-on default, including upgrades. */
+    private static final String KEY_KEEP_PERMISSIVE_DEFAULT_OFF = "keep_permissive_default_off_v1";
     /**
      * Run the exploit with --force: log a profile that does not match this
      * kernel instead of refusing it. Off by default - it exists so a build can
@@ -585,15 +587,21 @@ final class AutoRoot {
         prefs(context).edit().putBoolean(KEY_SOFT_RESTART, enabled).commit();
     }
 
-    /** Keep permissive only when explicitly selected on the validated BZK6 port.
-     * Its late-loaded KernelSU works with SELinux enforcing. Other profiles
-     * retain their previous default until verified independently. */
+    /** Disable permissive re-apply once on every device after this update.
+     * A later manual choice is kept because the migration marker is set. */
     static boolean keepPermissiveEnabled(Context context) {
-        return prefs(context).getBoolean(KEY_KEEP_PERMISSIVE, !isS948QBzk6());
+        SharedPreferences settings = prefs(context);
+        if (!settings.getBoolean(KEY_KEEP_PERMISSIVE_DEFAULT_OFF, false)) {
+            settings.edit().putBoolean(KEY_KEEP_PERMISSIVE, false)
+                    .putBoolean(KEY_KEEP_PERMISSIVE_DEFAULT_OFF, true).commit();
+            return false;
+        }
+        return settings.getBoolean(KEY_KEEP_PERMISSIVE, false);
     }
 
     static void setKeepPermissiveEnabled(Context context, boolean enabled) {
-        prefs(context).edit().putBoolean(KEY_KEEP_PERMISSIVE, enabled).commit();
+        prefs(context).edit().putBoolean(KEY_KEEP_PERMISSIVE, enabled)
+                .putBoolean(KEY_KEEP_PERMISSIVE_DEFAULT_OFF, true).commit();
     }
 
     /**

@@ -24,7 +24,7 @@ APK は **[リリース一覧](https://github.com/ryuya0124/TimerRoot/releases)*
 
 実行に失敗した場合、**同じ起動中には再試行できません**。端末を通常再起動してから試してください。マネージャーの切り替えにも通常再起動が必要です。Galaxy S26 Ultra / BZK6 の自動 root は停止中で、手動実行のみ対応しています。
 
-Galaxy S26 Ultra / BZK6 では、KernelSU 読み込み後に SELinux を Permissive に維持する設定は初期状態でオフです。必要な場合だけ、設定の「root 設定」から変更できます。以前に手動で変更した値は保持されます。
+すべての端末で、KernelSU 読み込み後に SELinux を Permissive に維持する設定はオフです。この更新では以前のオン設定も一度オフに切り替わります。必要な場合は、設定の「root 設定」から再度オンにできます。オフのときの最終的な SELinux 状態は、カーネルと KernelSU によって決まります。
 
 問題が起きた場合は、ログ画面の **「ZIP を書き出す」**から保存し、[Issue](https://github.com/ryuya0124/TimerRoot/issues) に状況とともに添付してください。
 
