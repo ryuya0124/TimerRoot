@@ -8,7 +8,16 @@ before the UAF trigger. The BZK6 profile is packaged under `conf/samsung/`.
 The original credential-write route caused a Samsung KDP kernel panic. A
 separate workqueue route reached KernelSU and a UID 0 `su` shell on the exact
 BZK6 build. A subsequent app run loaded KernelSU-Next but panicked when a
-concurrent work item encountered a corrupted list. BZK6 execution is paused.
+concurrent work item encountered a corrupted list. That shared-worklist
+route remains disabled. A new route queues a PTY-owned work item through
+the kernel's normal PTY write path. On a later clean boot the app used it to
+load KernelSU-Next, and `su -c id` returned UID 0 in `u:r:ksu:s0` with
+SELinux Enforcing. The first app run displayed a false failure because its
+Java caller stopped checking `su` as soon as the native process exited;
+the caller now verifies the live KernelSU control version after the native
+cleanup marker. A third clean-boot app test recorded `SUCCEEDED` without a
+Superuser grant for TimerRoot itself; that grant is needed only for later
+root-dependent app actions.
 
 ## Exact target and provenance
 

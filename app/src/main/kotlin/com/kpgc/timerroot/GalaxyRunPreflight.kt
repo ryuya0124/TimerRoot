@@ -6,8 +6,8 @@ import android.content.Context
 object GalaxyRunPreflight {
     data class Result(val ok: Boolean, val message: String, val samsung: Boolean)
 
-    /** The physical beta run exposed an unlocked worklist insertion race. */
-    private fun bzk6WorkqueueReady(): Boolean = false
+    /** The PTY-owned work item route passed the BZK6 UID 0 and KSU checks. */
+    private fun bzk6WorkqueueReady(): Boolean = true
 
     @JvmStatic
     fun prepare(context: Context, service: IUserService): Result {
@@ -16,7 +16,7 @@ object GalaxyRunPreflight {
         service.setManagerPackage(selectedManager)
         if (galaxy) {
             if (!bzk6WorkqueueReady()) return Result(false,
-                "BZK6 workqueue execution is paused after a kernel worklist race caused a reboot.",
+                "BZK6 PTY handoff is unavailable in this build.",
                 true)
             // The workqueue route has its own exact-build identity check and
             // does not consume a generic or pinned conf from the older timer.

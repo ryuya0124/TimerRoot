@@ -4,16 +4,18 @@ For a source-level comparison of DFRoot and Galaxy TimerRoot variants after
 UID 0, see [POST_UID0_COMPARISON.md](POST_UID0_COMPARISON.md).
 
 This is an isolated native experiment for `SM-S948Q` build
-`S948QOPS1BZK6`. Its binary is packaged in the APK, but BZK6 execution is
-blocked in the installed app after a worklist race panic. The packaged native
-binary also returns 78 for every `umhpipe` mode before the UAF. Rebuilding
-with `TIMERROOT_UNSAFE_WORKLIST_EXPERIMENT` is required for isolated research.
+`S948QOPS1BZK6`. The old shared-worklist route remains blocked in the APK.
+The PTY-owned work item route passed a UID 0 proof and loaded KernelSU-Next
+on the physical phone. Its binary is built with
+`TIMERROOT_UNSAFE_PTY_EXPERIMENT` and packaged only for this exact build.
+The app must still pass an end-to-end test before release.
 `umhread` changes its own kernel pipe pointer through the timer UAF, reads
 the workqueue chain, then parks; it must be followed by a normal device
 reboot. `umhproof` is a separate root proof path that does not load a
 KernelSU backend. The historical `umhpipe-ksu` runs used `ksu-install.sh`;
 the current candidate stages DFRoot's module and bootstrap through
-`dfroot-handoff.sh`. Neither is cleared for another physical run.
+`dfroot-handoff.sh`. Reboot normally between physical attempts because the
+failed timer plant holds a zombie in a parked native process.
 
 `timer.c` is adapted from the MIT-licensed
 [SM-S936B CVE-2026-98260 implementation](https://github.com/k-o-n-t-o-r/sm-s936b-cve-2026-98260)
@@ -289,6 +291,48 @@ triggers. This establishes a working UID-0 handoff for this build in one
 physical run; it does not yet establish repeat stability or a working
 KernelSU handoff from the PTY route.
 
+The first `umhptyksu` run on clean boot
+`ea8d5e86-fe86-4077-8834-30cc922f6805` reached the same PTY work and
+kernel-context UID 0 helper, then stopped in the handoff script before
+module loading. The script tried to read DFRoot's private preference XML
+with `sed`, which Samsung's policy denied (`Operation not permitted`) even
+for this UID 0 helper. It wrote `KSU_LATELOAD_RC=1`; the native parent logged
+`KERNELSU_MISSING` after restoring the PTY, SELinux, and pipe. `su` remained
+unavailable and the boot ID did not change. The script now delays private
+preference and daemon-hash checks until after the DFRoot module reports a
+successful bootstrap. This ordering fix has not yet been tested. The
+captured logs are `/tmp/timerroot-bzk6-pty-ksu-run1.log` and
+`/tmp/timer-dfroot-handoff-run1.log` on the Mac.
+
+The second `umhptyksu` run on boot
+`a0cb256b-7ca8-49a5-8527-109b37560839` reached the module-launch child.
+The child created an isolated bind mount over a vendor library, but
+`/proc/self/attr/exec` refused a transition to `u:r:vendor_modprobe:s0`
+(`Operation not permitted`) from the helper's kernel domain. No DFRoot
+module or KernelSU started. The script timed out on its `/dev/dfm6` marker,
+reported failure, and TimerRoot restored the PTY bytes, SELinux Enforcing,
+and the pipe backing. The boot ID remained unchanged.
+The logs were saved as `/tmp/timerroot-bzk6-pty-ksu-run2.log` and
+`/tmp/timer-dfroot-handoff-run2.log`; a normal reboot was requested for the
+held timer zombie. The next candidate retains the isolated vendor bind but
+executes the trusted vendor `insmod` without requesting that forbidden
+context transition. This has not been tested.
+
+The third run on boot `976d19e2-7ed5-414a-9c07-fbcf4b442e13` again
+reached UID 0 and queued the PTY work, but did not reach `insmod`. A comment
+inside the outer single-quoted `sh -c` program contained an apostrophe
+(`module's`), ending that quote in the parent shell. The resulting argument
+split explains the otherwise nonsensical `mount: 'marker'->'is'` log and the
+missing module-launch marker. The native parent timed out, restored the PTY,
+SELinux, and pipe, and logged `KERNELSU_MISSING`; no `/dev/df*` marker or
+`su` appeared. The nested `sh -c` string was replaced with a separate
+`--load-module` branch in the same script so comments cannot alter the
+argument boundaries; `bash -n` alone had not caught this error. This run
+did **not** test whether the unchanged-context
+`insmod` path is permitted. Logs were saved as
+`/tmp/timerroot-bzk6-pty-ksu-run3.log` and
+`/tmp/timer-dfroot-handoff-run3.log` on the Mac.
+
 ## DFRoot handoff audit
 
 The historical TimerRoot `ksu-install.sh` is not DFRoot's post-execution chain.
@@ -364,3 +408,61 @@ The resulting module creates a kernel usermode helper and overrides the empty
 static-helper path before queueing it. TimerRoot's shell-inherited capability
 ceiling and direct worklist insertion are different problems. No further phone
 mutation was performed after the reboot; this candidate stays disabled.
+
+## PTY-owned handoff: KernelSU-Next loaded (2026-12-16)
+
+The PTY-owned work item proof reached UID 0 on a clean BZK6 boot, restored
+the original PTY bytes, SELinux state, and redirected pipe backing, and
+parked with the failed timer zombie held. The separate KernelSU run used
+`dfroot-handoff.sh` to load the installed DFRoot module through a private
+vendor bind mount. On boot `eb8c8bba-77eb-4100-b800-e65be5216ec4`,
+`su -c id` returned UID 0 in `u:r:ksu:s0`, while SELinux was Enforcing.
+The DFRoot daemon hash matched the reviewed KernelSU-Next daemon and
+`/proc/modules` showed the late-loaded module. This is a TimerRoot-origin
+load; DFRoot's own exploit was not invoked on that boot.
+
+The module's `insmod` reports `No such device` after its successful
+initialization because its init function returns `-ENODEV`. The launch
+script did not write its final proof file, so the earlier native parent
+waited the full 90 seconds and printed `KERNELSU_MISSING` despite the live
+driver. Its cleanup still completed. The PTY route now accepts a validated
+KernelSU control response after helper completion, labels that outcome
+`KERNELSU_CONTROL_VALIDATED`, and records the script proof separately.
+The app compares the live control version with the selected manager after
+native cleanup. Its own `su` grant is reported separately.
+An app-driven clean-boot run was then used to check packaging and UI together.
+The host copies of this run's logs are `/tmp/timerroot-bzk6-pty-ksu-run4.log`
+and `/tmp/timer-dfroot-handoff-run4.log`.
+
+The first app-driven run on clean boot
+`2c5e4df3-e8b5-41cb-be0e-9f99d6dfa689` used the packaged PTY binary
+and reached `KERNELSU_CONTROL_VALIDATED` without rebooting. `su -c id`
+returned UID 0 in `u:r:ksu:s0`; the selected Next manager and DFRoot daemon
+hash matched, and SELinux remained Enforcing. The native process then exited
+normally, but the Java caller required its own `su` grant and immediately
+classified the exited process as failure. The first app-run logs are
+`/tmp/timerroot-bzk6-app-run1.log` and
+`/tmp/timerroot-bzk6-app-handoff-run1.log`.
+
+A second app run on clean boot
+`313d7b0c-5957-461b-8037-0093385ced31` again reached
+`KERNELSU_CONTROL_VALIDATED`; ADB `su -c id` returned UID 0 and SELinux
+remained Enforcing. Waiting longer did not make the app's own `su` check pass:
+KernelSU treats the Shizuku-launched TimerRoot service as this app, which
+does not yet have a Superuser grant. The app now uses a read-only KernelSU
+control probe with a byte marker that prevents older binaries from executing
+an unknown argument, and compares the live driver version with the selected
+manager. It reports driver activation independently of this app's own grant.
+Root-dependent app actions stay gated until that grant exists. Reopening the
+updated app on the second run displayed KernelSU active and corrected the
+same-boot false failure history to success without another exploit attempt.
+
+The final app build was tested on a third clean boot,
+`f6c356ed-f537-4a49-8591-b59a259a18b3`. Before the run, the read-only
+`ksucontrol` mode reported no driver, and `su` was unavailable. The app's
+one-time run reached `KERNELSU_CONTROL_VALIDATED`; ADB `su -c id` returned
+UID 0 in `u:r:ksu:s0`, SELinux was Enforcing, and the app recorded
+`galaxy_run_state=SUCCEEDED` without a Superuser grant for itself. The UI
+showed KernelSU active and a separate permission-needed note. The boot ID
+did not change during the run. This verifies the initial-use result path
+for the exact BZK6 build and the selected KernelSU-Next backend.

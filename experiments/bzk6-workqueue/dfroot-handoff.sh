@@ -1,7 +1,22 @@
 #!/system/bin/sh
 # BZK6-only handoff after TimerRoot's kernel-context UID 0 helper. Reuse the
 # installed DFRoot module and bootstrap instead of invoking ksud ourselves.
-# This path remains blocked by the app until the worklist race is fixed.
+# The app remains blocked until the PTY handoff and this bootstrap are
+# validated together on the exact BZK6 build.
+
+if test "${1:-}" = --load-module; then
+    test "$#" -eq 3 || exit 9
+    KO=$2
+    TARGET=$3
+    printf 'module child: entering private mount namespace\n'
+    /system/bin/mount -o rslave none / || exit 10
+    if /system/bin/grep -q " shared:" /proc/self/mountinfo; then exit 11; fi
+    /system/bin/mount --bind "$KO" "$TARGET" || exit 12
+    printf 'module child: vendor bind ready\n'
+    /system/bin/id
+    /system/bin/cat /proc/self/attr/current
+    exec /vendor/bin/insmod "$TARGET"
+fi
 
 PATH=/product/bin:/system/bin:/vendor/bin
 export PATH
@@ -31,12 +46,8 @@ SUM=$(/system/bin/sha256sum "$KO") || fail 'module hash unavailable'
 test "${SUM%% *}" = "$EXPECTED_KO" || fail 'module hash mismatch'
 test -x "$DFROOT/bootstrap" || fail 'DFRoot bootstrap missing'
 test -x "$DFROOT/ksud" || fail 'DFRoot daemon missing'
-test -r "$PREFS" || fail 'DFRoot preferences missing'
 test -r "$MANAGER" || fail 'TimerRoot manager selection missing'
 SELECTED=$(/system/bin/cat "$MANAGER") || fail 'cannot read TimerRoot manager'
-DF_SELECTED=$(/system/bin/sed -n 's/.*name="su_manager">\([^<]*\)<.*/\1/p' "$PREFS" | /system/bin/head -n 1)
-test -n "$DF_SELECTED" || fail 'DFRoot manager selection missing'
-test "$SELECTED" = "$DF_SELECTED" || fail 'TimerRoot and DFRoot manager selections differ'
 case "$SELECTED" in
     com.rifsxd.ksunext)
         EXPECTED_DAEMON=fa15ff4226cf972396810f7d2d949c817b9dc459e2cf12793cc7a161c0f58c59 ;;
@@ -44,8 +55,6 @@ case "$SELECTED" in
         EXPECTED_DAEMON=ab76887f0e45cf68ed886897950493fad6a131693820eec55f6c58ebc355fe95 ;;
     *) fail 'unsupported manager for this BZK6 handoff' ;;
 esac
-SUM=$(/system/bin/sha256sum "$DFROOT/ksud") || fail 'DFRoot daemon hash unavailable'
-test "${SUM%% *}" = "$EXPECTED_DAEMON" || fail 'DFRoot daemon does not match manager'
 test ! -e /dev/df || fail 'DFRoot module was already triggered this boot'
 
 TARGET=
@@ -59,13 +68,7 @@ test -n "$TARGET" || fail 'no DFRoot vendor target'
 # DFRoot's original exploit stages these module bytes in a vendor-labeled
 # page-cache target. Here the already-root kernel helper isolates a bind mount
 # and invokes the same vendor insmod and module. No partition is written.
-/system/bin/unshare -m /system/bin/sh -c '
-    /system/bin/mount -o rslave none / || exit 10
-    if /system/bin/grep -q " shared:" /proc/self/mountinfo; then exit 11; fi
-    /system/bin/mount --bind "$1" "$2" || exit 12
-    printf %s u:r:vendor_modprobe:s0 > /proc/self/attr/exec || exit 13
-    exec /vendor/bin/insmod "$2"
-' dfroot-handoff "$KO" "$TARGET" &
+/system/bin/unshare -m /system/bin/sh "$0" --load-module "$KO" "$TARGET" &
 CHILD=$!
 printf 'DFRoot module launch pid=%s target=%s\n' "$CHILD" "$TARGET"
 
@@ -81,6 +84,15 @@ done
 if test "$READY" != 1; then
     fail 'DFRoot bootstrap did not report ksud success'
 fi
+
+# Before the Samsung-policy module loads, the UID-0 kernel-context helper
+# cannot open DFRoot's private CE/DE files. Check the manager and daemon only
+# after the module reports a successful bootstrap.
+DF_SELECTED=$(/system/bin/sed -n 's/.*name="su_manager">\([^<]*\)<.*/\1/p' "$PREFS" | /system/bin/head -n 1)
+test -n "$DF_SELECTED" || fail 'DFRoot manager selection unavailable after module load'
+test "$SELECTED" = "$DF_SELECTED" || fail 'TimerRoot and DFRoot manager selections differ'
+SUM=$(/system/bin/sha256sum "$DFROOT/ksud") || fail 'DFRoot daemon hash unavailable after module load'
+test "${SUM%% *}" = "$EXPECTED_DAEMON" || fail 'DFRoot daemon does not match manager'
 {
     /system/bin/id
     /system/bin/cat /proc/self/attr/current

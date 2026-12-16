@@ -95,12 +95,13 @@ Notes:
   repository root; nothing needs to be copied by hand. `conf/unsupported/` is
   excluded: those profiles are blocked by the factory kernel config, so
   shipping them would only let a user pick one and watch it fail at F11.
-- The exact `SM-S948Q` / BZK6 workqueue source is compiled by
+- The exact `SM-S948Q` / BZK6 PTY handoff source is compiled by
   `experiments/bzk6-workqueue/build.sh` during the app build. Gradle packages
-  its binary and `ksu-install.sh` as `assets/bzk6/**`. Set `ANDROID_NDK_HOME`
-  or `NDK` if the NDK is outside the SDK's `ndk/28.2.13676358` directory.
+  its binary, `dfroot-handoff.sh`, and the reviewed DFRoot module as
+  `assets/bzk6/**`. The build uses NDK 28.2 when present or another
+  installed SDK NDK. Set `ANDROID_NDK_HOME` or `NDK` to choose one explicitly.
 - `applicationId` is `com.kpgc.timerroot`, `minSdk` 30, `targetSdk` 36 and
-  `compileSdk` 36. The version lives in `app/build.gradle`.
+  `compileSdk` 37. The version lives in `app/build.gradle`.
 - Shizuku's API and provider come from Maven
   (`dev.rikka.shizuku:api:13.1.5`,
   `dev.rikka.shizuku:provider:13.1.5`). No Shizuku-API checkout is needed.

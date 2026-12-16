@@ -180,6 +180,7 @@ public class MainActivity extends ComponentActivity {
     private TextView logRunStatus;
     private TextView profileSelection;
     private volatile KernelProfiles.Catalog profileCatalog;
+    private volatile String profileCatalogJson = "";
     /** Open picker overlay; GONE unless the profile picker is on screen. */
     private FrameLayout pickerHost;
     /** Settings part shown in the overlay, or null while the index is. */
@@ -207,6 +208,7 @@ public class MainActivity extends ComponentActivity {
     private TextView binaryUpdateStatus;
     private TextView backupStatus;
     private LinearLayout backupList;
+    private String backupListJson = "";
     private String installedBinarySha;
     private String latestBinarySha;
     private boolean binaryInfoKnown;
@@ -219,6 +221,7 @@ public class MainActivity extends ComponentActivity {
     private String installedVersion = "?";
     private String ksud = "-";
     private String ksu = "unknown";
+    private boolean suGranted;
     private String selinux = "-";
     private String seccomp = "-";
 
@@ -295,6 +298,9 @@ public class MainActivity extends ComponentActivity {
         homePage = buildHome();
         logPage = buildLog();
         settingsPage = buildSettings();
+        backupStatus = new TextView(this);
+        backupList = new LinearLayout(this);
+        updateStatus = new TextView(this);
         logPage.setVisibility(View.GONE);
         settingsPage.setVisibility(View.GONE);
 
@@ -363,14 +369,65 @@ public class MainActivity extends ComponentActivity {
             @Override public void activateSusfs() { MainActivity.this.activateSusfs(); }
             @Override public void reboot() { MainActivity.this.reboot(); }
             @Override public void advanced() {
-                galaxyOverlay.setVisibility(View.GONE);
-                galaxyReturnButton.setVisibility(View.VISIBLE);
-                if (nav != null) nav.setVisibility(View.VISIBLE);
-                showTab(0);
+                // Advanced settings now live in the Kotlin Material 3 screen.
+            }
+            @Override public void advancedAction(String key, boolean enabled) {
+                switch (key) {
+                    case "shizuku": showShizuku(); break;
+                    case "prepare": prepare(); break;
+                    case "download": downloadTimer(); break;
+                    case "change-exploit": showChangeExploit(); break;
+                    case "backups": loadBackups(); break;
+                    case "samsung": applySamsungMode(enabled); break;
+                    case "samsung-auto": useAutoSamsungMode(); break;
+                    case "profile-picker":
+                        loadProfileCatalog(null);
+                        break;
+                    case "profile-load": loadProfileCatalog(null); break;
+                    case "profile-auto": useAutomaticProfile(); break;
+                    case "profile-import": pickProfileFile(); break;
+                    case "profile-remove": removeImportedProfile(); break;
+                    case "force-profile": applyForceProfile(enabled); break;
+                    case "auto-root": applyAutoRoot(enabled); break;
+                    case "auto-now": confirmAutoRootNow(); break;
+                    case "install-channel": installChannel(); break;
+                    case "auto-log": showAutoRootLog(); break;
+                    case "permissive": applyKeepPermissive(enabled); break;
+                    case "soft-restart": applySoftRestart(enabled); break;
+                    case "restart-android": confirmSoftRestart(); break;
+                    case "reboot": reboot(); break;
+                    case "recovery": confirmRecovery(); break;
+                    case "boot-ui": applyBootUi(enabled); break;
+                    case "boot-media": pickBootMedia(); break;
+                    case "boot-preview": previewBootUi(); break;
+                    case "overlay": requestOverlay(); break;
+                    case "full-screen": requestFullScreen(); break;
+                    case "boot-clear": clearBootMedia(); break;
+                    case "export-logs": exportLogs(); break;
+                    case "debug-log": showDebugLog(); break;
+                    case "auto-update": applyAutoUpdate(enabled); break;
+                    case "check-updates": checkForUpdates(); break;
+                    case "releases": openReleases(); break;
+                    case "issues": openNewIssue(); break;
+                    default:
+                        if (key.startsWith("restore:")) {
+                            String id = key.substring("restore:".length());
+                            confirmRestoreBackup(id, id);
+                        } else if (key.startsWith("profile-select:")) {
+                            String name = key.substring("profile-select:".length());
+                            KernelProfiles.Catalog catalog = profileCatalog;
+                            KernelProfiles.Profile chosen = catalog == null ? null : catalog.find(name);
+                            if (chosen != null) applyProfileOverride(chosen);
+                        } else {
+                            Log.w(TAG, "Unknown advanced action: " + key);
+                        }
+                }
+                publishGalaxyUi();
             }
         });
         attachShizukuListeners();
         showTab(0);
+        showGalaxyHome();
         refreshDetails();
         addLog("Galaxy TimerRoot ready");
         maybeOfferLogBundle();
@@ -1242,9 +1299,11 @@ public class MainActivity extends ComponentActivity {
     private LinearLayout brandHeader(String subtitle) {
         LinearLayout header = new LinearLayout(this);
         header.setOrientation(LinearLayout.VERTICAL);
-        AppTitleView name = new AppTitleView(this);
+        TextView name = new TextView(this);
         name.setText("Galaxy TimerRoot");
         name.setTextSize(TypedValue.COMPLEX_UNIT_SP, 34);
+        name.setTextColor(cOnSurface);
+        name.setTypeface(Typeface.DEFAULT_BOLD);
         TextView sub = new TextView(this);
         sub.setText(subtitle);
         sub.setTextColor(cOnSurfaceVariant);
@@ -1708,10 +1767,8 @@ public class MainActivity extends ComponentActivity {
 
     /** Reflects the stored update settings; called on create and on resume. */
     private void updateUpdateUi() {
-        if (updateToggle == null) {
-            return;
-        }
-        setToggleState(updateToggle, UpdateChecker.isAutoEnabled(this));
+        if (updateToggle != null)
+            setToggleState(updateToggle, UpdateChecker.isAutoEnabled(this));
         // Paint the banner from the last check so it survives a relaunch even
         // when the daily interval has not elapsed yet.
         if (updateBanner != null) {
@@ -1990,8 +2047,10 @@ public class MainActivity extends ComponentActivity {
         }
         if (error != null) {
             backupStatus.setText("Could not read the binary backups: " + error);
+            publishGalaxyUi();
             return;
         }
+        backupListJson = listJson == null ? "" : listJson;
         boolean present = false;
         long bytes = 0;
         String sha = null;
@@ -2089,6 +2148,7 @@ public class MainActivity extends ComponentActivity {
             backupList.addView(spacer(8));
         }
         updateBinaryUpdateUi();
+        publishGalaxyUi();
     }
 
     private void confirmRestoreBackup(String id, String label) {
@@ -2097,14 +2157,16 @@ public class MainActivity extends ComponentActivity {
             return;
         }
         new MaterialAlertDialogBuilder(this)
-                .setTitle("Restore this binary?")
-                .setMessage("Installs the saved copy:\n\n" + label
-                        + "\n\nThe current /data/local/tmp/timer is saved first,"
-                        + " so this switch is reversible. Kernel profiles are not"
-                        + " changed. A parked exploit process keeps running until"
-                        + " the next reboot.")
-                .setPositiveButton("Restore", (d, w) -> restoreBackup(id))
-                .setNegativeButton("Cancel", null)
+                .setTitle(AdvancedSettingsUi.localize(this, "Restore this binary?", "このバイナリを復元しますか？", "이 바이너리를 복원할까요?", "要恢复此程序吗？", "要還原此程式嗎？"))
+                .setMessage(AdvancedSettingsUi.localize(this,
+                        "The current binary is backed up first. Kernel profiles do not change. A parked exploit process remains until reboot.",
+                        "現在のバイナリを先にバックアップします。カーネルプロファイルは変わりません。待機中の実行プロセスは再起動まで残ります。",
+                        "현재 바이너리를 먼저 백업합니다. 커널 프로필은 변경되지 않습니다. 대기 중인 실행 프로세스는 재부팅까지 남습니다.",
+                        "将先备份当前程序。内核配置不变。驻留的执行进程会保留至重启。",
+                        "將先備份目前程式。核心設定不變。駐留的執行程序會保留至重新啟動。")
+                        + "\n\n" + label)
+                .setPositiveButton(AdvancedSettingsUi.localize(this, "Restore", "復元", "복원", "恢复", "還原"), (d, w) -> restoreBackup(id))
+                .setNegativeButton(GalaxyHomeUi.rootCancelLabel(this), null)
                 .show();
     }
 
@@ -2200,6 +2262,8 @@ public class MainActivity extends ComponentActivity {
                 ksud = value;
             } else if (key.equals("ksu")) {
                 ksu = value;
+            } else if (key.equals("su_granted")) {
+                suGranted = Boolean.parseBoolean(value);
             }
         }
     }
@@ -2224,7 +2288,9 @@ public class MainActivity extends ComponentActivity {
      * The service must also be bound, otherwise neither path can be used.
      */
     private boolean rootAvailable() {
-        return service != null && (rootOpen || "active".equals(ksu));
+        return service != null &&
+                (AutoRoot.isS948QBzk6()
+                        ? suGranted : rootOpen || "active".equals(ksu));
     }
 
     private void applyDetails() {
@@ -2251,7 +2317,9 @@ public class MainActivity extends ComponentActivity {
         boolean shizuku = safePing();
         if ("active".equals(ksu)) {
             statusTitle.setText("Jailbreak mode");
-            statusSubtitle.setText("KernelSU loaded · su in u:r:ksu:s0 · gone after reboot");
+            statusSubtitle.setText(AutoRoot.isS948QBzk6() && !suGranted
+                    ? "KernelSU loaded · grant this app Superuser access"
+                    : "KernelSU loaded · su in u:r:ksu:s0 · gone after reboot");
             styleStatus(cOnPrimaryContainer, cOnPrimaryContainer);
             styleBadge("\u2713", cOnPrimary, cPrimary);
         } else if (rootOpen) {
@@ -2279,6 +2347,9 @@ public class MainActivity extends ComponentActivity {
 
     private void showGalaxyHome() {
         if (galaxyOverlay != null) galaxyOverlay.setVisibility(View.VISIBLE);
+        if (homePage != null) homePage.setVisibility(View.GONE);
+        if (logPage != null) logPage.setVisibility(View.GONE);
+        if (settingsPage != null) settingsPage.setVisibility(View.GONE);
         if (galaxyReturnButton != null) galaxyReturnButton.setVisibility(View.GONE);
         if (nav != null) nav.setVisibility(View.GONE);
         publishGalaxyUi();
@@ -2291,12 +2362,14 @@ public class MainActivity extends ComponentActivity {
         KernelProfiles.Profile profile = catalog == null ? null
                 : (catalog.selected() != null ? catalog.selected() : catalog.automatic());
         boolean galaxy = AutoRoot.isS948QBzk6();
+        if (galaxy && "active".equals(ksu))
+            GalaxyRunState.reconcileBzk6Success(this, true);
         GalaxyRunState.Status runStatus = GalaxyRunState.safeStatus(this);
         GalaxyHomeUi.update(statusTitle.getText().toString(),
                 statusSubtitle.getText().toString(),
                 logText == null ? "" : logText.getText().toString(),
                 effectiveSamsungMode(), bound && safePing(),
-                profile != null && profile.matchesKernel, galaxy,
+                profile != null && profile.matchesKernel, false,
                 AutoRoot.isEnabled(this), galaxy, AutoRoot.s948qManager(this),
                 managerSummary(GalaxyBackendPolicy.inspect(this,
                         GalaxyBackendPolicy.NEXT)),
@@ -2304,7 +2377,14 @@ public class MainActivity extends ComponentActivity {
                         GalaxyBackendPolicy.OFFICIAL)),
                 AutoRoot.susfsEnabled(this), susfsChecked, susfsActive,
                 rootRunInProgress.get(), prepareInProgress.get(), rootRunStage,
-                runStatus.getPhase().name(), runStatus.getReason());
+                runStatus.getPhase().name(), runStatus.getReason(),
+                detailMode.getText().toString(), detailModel.getText().toString(),
+                detailKernel.getText().toString(), detailProfile.getText().toString(),
+                detailKsud.getText().toString(), detailKsu.getText().toString(),
+                detailSelinux.getText().toString(), detailSeccomp.getText().toString(),
+                rootAvailable(), backupStatus == null ? "" : backupStatus.getText().toString(),
+                backupListJson, profileCatalogJson,
+                updateStatus == null ? "" : updateStatus.getText().toString());
     }
 
     private static String managerSummary(GalaxyBackendPolicy.Status status) {
@@ -2858,16 +2938,17 @@ public class MainActivity extends ComponentActivity {
      */
     private void showChangeExploit() {
         new MaterialAlertDialogBuilder(this)
-                .setTitle("Change exploit")
-                .setItems(new String[]{"Pick a timer binary...",
-                        "Download from a URL..."}, (d, which) -> {
+                .setTitle(AdvancedSettingsUi.localize(this, "Change exploit", "実行ファイルを変更", "실행 파일 변경", "更改执行程序", "變更執行程式"))
+                .setItems(new String[]{
+                        AdvancedSettingsUi.localize(this, "Choose a timer binary", "timer バイナリを選択", "timer 바이너리 선택", "选择 timer 程序", "選擇 timer 程式"),
+                        AdvancedSettingsUi.localize(this, "Download from URL", "URL からダウンロード", "URL에서 다운로드", "从 URL 下载", "從 URL 下載")}, (d, which) -> {
                     if (which == 0) {
                         pickExploitFile();
                     } else {
                         promptExploitUrl();
                     }
                 })
-                .setNegativeButton("Cancel", null)
+                .setNegativeButton(GalaxyHomeUi.rootCancelLabel(this), null)
                 .show();
     }
 
@@ -2892,12 +2973,16 @@ public class MainActivity extends ComponentActivity {
         wrap.setPadding(dp(20), dp(8), dp(20), 0);
         wrap.addView(input);
         new MaterialAlertDialogBuilder(this)
-                .setTitle("Download exploit")
-                .setMessage("The binary replaces the installed one for this "
-                        + "kernel; the previous copy stays in Binary backups.")
+                .setTitle(AdvancedSettingsUi.localize(this, "Download exploit", "実行ファイルをダウンロード", "실행 파일 다운로드", "下载执行程序", "下載執行程式"))
+                .setMessage(AdvancedSettingsUi.localize(this,
+                        "The downloaded binary replaces the installed one. The previous copy stays in backups.",
+                        "ダウンロードしたバイナリで現在のものを置き換えます。以前のものはバックアップに残ります。",
+                        "다운로드한 바이너리로 현재 파일을 교체합니다. 이전 파일은 백업에 남습니다.",
+                        "下载的程序将替换当前版本。旧版本保留在备份中。",
+                        "下載的程式將取代目前版本。舊版本保留在備份中。"))
                 .setView(wrap)
-                .setNegativeButton("Cancel", null)
-                .setPositiveButton("Download", (d, w) ->
+                .setNegativeButton(GalaxyHomeUi.rootCancelLabel(this), null)
+                .setPositiveButton(AdvancedSettingsUi.localize(this, "Download", "ダウンロード", "다운로드", "下载", "下載"), (d, w) ->
                         installExploitUrl(input.getText().toString().trim()))
                 .show();
     }
@@ -3041,17 +3126,15 @@ public class MainActivity extends ComponentActivity {
 
     private void confirmRecovery() {
         new MaterialAlertDialogBuilder(this)
-                .setTitle("Disable all KernelSU modules?")
-                .setMessage("Writes a \"disable\" marker into every module under "
-                        + "/data/adb/modules. Nothing is deleted: a module comes "
-                        + "back when its marker is removed.\n\n"
-                        + "Recovery needs uid 0 itself. If KernelSU's su is not "
-                        + "loaded it gets the exploit's root shell first: that can "
-                        + "take a few minutes, and a failed attempt parks the "
-                        + "process until you reboot. Reboot afterwards to unload "
-                        + "the modules that are already running.")
-                .setNegativeButton("Cancel", null)
-                .setPositiveButton("Disable modules", (d, w) -> runRecovery())
+                .setTitle(AdvancedSettingsUi.localize(this, "Disable all KernelSU modules?", "すべての KernelSU モジュールを無効化しますか？", "모든 KernelSU 모듈을 비활성화할까요?", "要禁用所有 KernelSU 模块吗？", "要停用所有 KernelSU 模組嗎？"))
+                .setMessage(AdvancedSettingsUi.localize(this,
+                        "Adds a disable marker to every module in /data/adb/modules. Nothing is deleted. Requires uid 0; if su is unavailable the exploit may run once. Reboot to unload active modules.",
+                        "/data/adb/modules の全モジュールに disable マーカーを付けます。ファイルは削除しません。uid 0 が必要で、su が使えない場合は脆弱性利用を1回試します。稼働中のモジュールを止めるには再起動してください。",
+                        "/data/adb/modules의 모든 모듈에 disable 표시를 추가합니다. 파일은 삭제하지 않습니다. uid 0이 필요하며 su가 없으면 익스플로잇을 한 번 시도할 수 있습니다. 실행 중인 모듈은 재부팅 후 중지됩니다.",
+                        "为 /data/adb/modules 中的所有模块添加 disable 标记，不会删除文件。需要 uid 0；若 su 不可用，可能尝试运行一次漏洞程序。重启后停止已运行的模块。",
+                        "為 /data/adb/modules 中的所有模組加入 disable 標記，不會刪除檔案。需要 uid 0；若 su 不可用，可能嘗試執行一次漏洞程式。重新啟動後停止運作中的模組。"))
+                .setNegativeButton(GalaxyHomeUi.rootCancelLabel(this), null)
+                .setPositiveButton(AdvancedSettingsUi.localize(this, "Disable modules", "モジュールを無効化", "모듈 비활성화", "禁用模块", "停用模組"), (d, w) -> runRecovery())
                 .show();
     }
 
@@ -3212,10 +3295,6 @@ public class MainActivity extends ComponentActivity {
     }
 
     private void confirmRoot() {
-        if (AutoRoot.isS948QBzk6()) {
-            toast(GalaxyHomeUi.rootPausedLabel(this));
-            return;
-        }
         if (prepareInProgress.get()) {
             toast(GalaxyHomeUi.preparingLabel(this));
             return;
@@ -3234,10 +3313,6 @@ public class MainActivity extends ComponentActivity {
     }
 
     private void runRoot() {
-        if (AutoRoot.isS948QBzk6()) {
-            toast(GalaxyHomeUi.rootPausedLabel(this));
-            return;
-        }
         if (prepareInProgress.get()) {
             toast(GalaxyHomeUi.preparingLabel(this));
             return;
@@ -3301,8 +3376,15 @@ public class MainActivity extends ComponentActivity {
                     if (out.contains("KernelSU active")) {
                         ksu = "active";
                     }
+                    if (AutoRoot.isS948QBzk6()) {
+                        suGranted = out.contains("TimerRoot Superuser: granted");
+                        if (!suGranted)
+                            addLog("KernelSU is active. Grant Galaxy TimerRoot"
+                                    + " Superuser access for SUSFS and other root actions.");
+                    }
                     addLog("Samsung chain complete");
-                    if (AutoRoot.susfsEnabled(this) && SusfsSupport.supported()) {
+                    if (AutoRoot.susfsEnabled(this) && SusfsSupport.supported()
+                            && (!AutoRoot.isS948QBzk6() || suGranted)) {
                         susfsActive = GalaxyRootWorkflow.activateSusfsAfterRoot(this,
                                 service, this::addLog);
                         susfsChecked = true;
@@ -3738,8 +3820,10 @@ public class MainActivity extends ComponentActivity {
         new Thread(() -> {
             KernelProfiles.Catalog catalog = null;
             String error = null;
+            String raw = "";
             try {
-                catalog = KernelProfiles.parse(svc.listProfiles());
+                raw = svc.listProfiles();
+                catalog = KernelProfiles.parse(raw);
                 if (catalog == null) {
                     error = "the installed timer has no profile list";
                 }
@@ -3747,8 +3831,10 @@ public class MainActivity extends ComponentActivity {
                 error = "cannot read the profile list: " + t;
             }
             final KernelProfiles.Catalog loaded = catalog;
+            final String loadedJson = raw;
             final String failure = error;
             profileCatalog = loaded;
+            profileCatalogJson = loadedJson;
             ui.post(() -> {
                 renderProfileSelection();
                 applyDetails();
@@ -3839,6 +3925,10 @@ public class MainActivity extends ComponentActivity {
      * which is exactly the button that has to mean "one level up" here.
      */
     private void showProfilePicker(KernelProfiles.Catalog catalog) {
+        if (galaxyOverlay != null && galaxyOverlay.getVisibility() == View.VISIBLE) {
+            galaxyOverlay.setVisibility(View.GONE);
+            galaxyReturnButton.setVisibility(View.VISIBLE);
+        }
         pickerCatalog = catalog;
         pickerPinned = AutoRoot.profileOverride(this);
         pickerGroup = null;
@@ -3864,7 +3954,9 @@ public class MainActivity extends ComponentActivity {
             return;
         }
         pickerHost.setVisibility(View.GONE);
-        if (nav != null) {
+        if (galaxyOverlay != null && galaxyOverlay.getVisibility() != View.VISIBLE) {
+            showGalaxyHome();
+        } else if (nav != null) {
             nav.setVisibility(View.VISIBLE);
         }
     }
@@ -4653,24 +4745,19 @@ public class MainActivity extends ComponentActivity {
 
     private void confirmSoftRestart() {
         if (service == null) {
-            toast("bind the service first");
+            toast(AdvancedSettingsUi.localize(this, "Connect Shizuku first", "先に Shizuku に接続してください", "먼저 Shizuku에 연결하세요", "请先连接 Shizuku", "請先連線 Shizuku"));
             return;
         }
         new MaterialAlertDialogBuilder(this)
-                .setTitle("Restart Android?")
-                .setMessage("Restarts the Android userspace, like the KernelSU "
-                        + "manager's soft reboot.\n\n"
-                        + "- Root and the kernel stay up; su keeps working\n"
-                        + "- Modules, Zygisk and the root manager's own service "
-                        + "start as they would on a real boot\n"
-                        + "- Every app closes and the lock screen comes back; "
-                        + "it takes about a minute\n"
-                        + "- Galaxy TimerRoot is killed while it runs, so this screen "
-                        + "will disappear\n\n"
-                        + "Requires KernelSU 3.x for the 'ksud soft-reboot' "
-                        + "subcommand.")
-                .setPositiveButton("Restart Android", (d, w) -> softRestartNow())
-                .setNegativeButton("Cancel", null)
+                .setTitle(AdvancedSettingsUi.localize(this, "Restart Android?", "Android をソフト再起動しますか？", "Android를 소프트 재시작할까요?", "要软重启 Android 吗？", "要軟重啟 Android 嗎？"))
+                .setMessage(AdvancedSettingsUi.localize(this,
+                        "Android and apps restart, while the kernel and temporary root remain active. Modules and Zygisk reload. This app closes and the lock screen returns. Requires KernelSU 3.x.",
+                        "Android と全アプリを再起動します。カーネルと一時 root は維持され、モジュールと Zygisk が読み直されます。このアプリは閉じ、ロック画面に戻ります。KernelSU 3.x が必要です。",
+                        "Android와 모든 앱이 재시작됩니다. 커널과 임시 루트는 유지되며 모듈과 Zygisk가 다시 로드됩니다. 앱이 닫히고 잠금 화면으로 돌아갑니다. KernelSU 3.x가 필요합니다.",
+                        "Android 和所有应用将重启，内核与临时 Root 保持运行，模块和 Zygisk 重新加载。本应用会关闭并返回锁屏。需要 KernelSU 3.x。",
+                        "Android 和所有應用程式將重新啟動，核心與暫時 Root 保持運作，模組和 Zygisk 重新載入。本應用程式會關閉並返回鎖定畫面。需要 KernelSU 3.x。"))
+                .setPositiveButton(AdvancedSettingsUi.localize(this, "Restart Android", "Android を再起動", "Android 재시작", "重启 Android", "重新啟動 Android"), (d, w) -> softRestartNow())
+                .setNegativeButton(GalaxyHomeUi.rootCancelLabel(this), null)
                 .show();
     }
 
@@ -4742,16 +4829,15 @@ public class MainActivity extends ComponentActivity {
             return;
         }
         new MaterialAlertDialogBuilder(this)
-                .setTitle("Restart Android now?")
-                .setMessage("KernelSU is loaded, but modules and Zygisk only "
-                        + "start after a userspace restart.\n\n"
-                        + "This closes every app and shows the lock screen again, "
-                        + "like a reboot, but it keeps the kernel running, so root "
-                        + "survives and the parked exploit processes stay parked. "
-                        + "It takes about a minute.\n\n"
-                        + "Skip it if you are only using su on the command line.")
-                .setPositiveButton("Restart Android", (d, w) -> softRestartNow())
-                .setNegativeButton("Not now", null)
+                .setTitle(AdvancedSettingsUi.localize(this, "Restart Android now?", "今すぐ Android をソフト再起動しますか？", "지금 Android를 소프트 재시작할까요?", "现在软重启 Android 吗？", "現在軟重啟 Android 嗎？"))
+                .setMessage(AdvancedSettingsUi.localize(this,
+                        "Modules and Zygisk need a userspace restart. Apps close and the lock screen returns, while the kernel and temporary root stay active. You can skip this if you only need su.",
+                        "モジュールと Zygisk の起動にはソフト再起動が必要です。全アプリが閉じてロック画面に戻りますが、カーネルと一時 root は維持されます。su だけ使う場合は後回しにできます。",
+                        "모듈과 Zygisk를 시작하려면 소프트 재시작이 필요합니다. 앱이 닫히고 잠금 화면으로 돌아가지만 커널과 임시 루트는 유지됩니다. su만 사용한다면 건너뛸 수 있습니다.",
+                        "模块和 Zygisk 需要软重启。应用会关闭并返回锁屏，内核和临时 Root 保持运行。只使用 su 时可以跳过。",
+                        "模組和 Zygisk 需要軟重啟。應用程式會關閉並返回鎖定畫面，核心和暫時 Root 保持運作。只使用 su 時可以略過。"))
+                .setPositiveButton(AdvancedSettingsUi.localize(this, "Restart Android", "Android を再起動", "Android 재시작", "重启 Android", "重新啟動 Android"), (d, w) -> softRestartNow())
+                .setNegativeButton(AdvancedSettingsUi.localize(this, "Not now", "今はしない", "나중에", "暂不", "稍後"), null)
                 .show();
     }
 
@@ -4943,18 +5029,13 @@ public class MainActivity extends ComponentActivity {
             requestNotificationPermission();
             if (!AutoRoot.prefs(this).getBoolean(AutoRoot.KEY_SETUP_DONE, false)) {
                 new MaterialAlertDialogBuilder(this)
-                        .setTitle("One-time setup left")
-                        .setMessage("The first root always needs one manual run.\n\n"
-                                + "1. Get a root shell (or just press Install channel)\n"
-                                + "2. Install channel clears SELinux and pins a "
-                                + "persistent localhost ADB port\n"
-                                + "3. Authorize the Galaxy TimerRoot ADB key once (tap Always allow)\n"
-                                + "4. Reboot\n\n"
-                                + "After that every boot is automatic as soon as the "
-                                + "device is unlocked - Shizuku is started early at the "
-                                + "lock screen, and the exploit runs once you unlock. "
-                                + "Without the channel, auto-root can still work when "
-                                + "Shizuku starts on its own over Wi-Fi.")
+                        .setTitle(AdvancedSettingsUi.localize(this, "One-time setup required", "初回設定が必要です", "초기 설정이 필요합니다", "需要首次设置", "需要首次設定"))
+                        .setMessage(AdvancedSettingsUi.localize(this,
+                                "Run root manually once, install the channel, authorize this app's ADB key, then reboot. After that auto-root runs once after each unlock. Without the channel, Shizuku must start separately.",
+                                "最初に手動で root を実行し、起動経路を設定して、このアプリの ADB キーを許可してから再起動してください。以後はロック解除後に起動ごと1回だけ実行します。起動経路がない場合、Shizuku を別途起動する必要があります。",
+                                "처음에는 루트를 수동으로 실행하고 시작 경로를 설정한 뒤 이 앱의 ADB 키를 허용하고 재부팅하세요. 이후 잠금 해제 시 부팅마다 한 번 실행합니다. 시작 경로가 없으면 Shizuku를 별도로 시작해야 합니다.",
+                                "首次请手动运行 Root、设置启动通道、授权此应用的 ADB 密钥，然后重启。此后每次解锁后只运行一次。未设置通道时，需要另行启动 Shizuku。",
+                                "首次請手動執行 Root、設定啟動通道、授權此應用程式的 ADB 金鑰，然後重新啟動。此後每次解鎖後只執行一次。未設定通道時，需要另行啟動 Shizuku。"))
                         .setPositiveButton("OK", null)
                         .show();
             }
@@ -5166,13 +5247,15 @@ public class MainActivity extends ComponentActivity {
 
     private void confirmAutoRootNow() {
         new MaterialAlertDialogBuilder(this)
-                .setTitle("Run auto-root now?")
-                .setMessage("Runs the boot sequence immediately: start Shizuku, bind "
-                        + "it, install timer and run the exploit once.\n\n"
-                        + "Do not use this if the exploit already ran this boot - "
-                        + "each boot gets a single attempt.")
-                .setPositiveButton("Run", (d, w) -> startAutoRoot())
-                .setNegativeButton("Cancel", null)
+                .setTitle(AdvancedSettingsUi.localize(this, "Run auto-root now?", "今すぐ自動 root を実行しますか？", "지금 자동 루트를 실행할까요?", "现在运行自动 Root 吗？", "現在執行自動 Root 嗎？"))
+                .setMessage(AdvancedSettingsUi.localize(this,
+                        "Starts Shizuku, installs the binary and runs the exploit once. Only one attempt is allowed per full boot.",
+                        "Shizuku を起動し、バイナリを配置して脆弱性利用を1回実行します。端末の通常起動ごとに試行は1回だけです。",
+                        "Shizuku를 시작하고 바이너리를 설치한 뒤 익스플로잇을 한 번 실행합니다. 부팅마다 한 번만 시도할 수 있습니다.",
+                        "启动 Shizuku、安装程序并运行一次漏洞利用。每次完整启动只允许尝试一次。",
+                        "啟動 Shizuku、安裝程式並執行一次漏洞利用。每次完整啟動只允許嘗試一次。"))
+                .setPositiveButton(GalaxyHomeUi.rootRunLabel(this), (d, w) -> startAutoRoot())
+                .setNegativeButton(GalaxyHomeUi.rootCancelLabel(this), null)
                 .show();
     }
 
@@ -5194,11 +5277,16 @@ public class MainActivity extends ComponentActivity {
 
     private void reboot() {
         new MaterialAlertDialogBuilder(this)
-                .setTitle("Reboot the device?")
-                .setMessage("This is the only way to clean up parked processes.")
-                .setPositiveButton("Reboot", (d, w) -> {
+                .setTitle(AdvancedSettingsUi.localize(this, "Reboot the device?", "端末を通常再起動しますか？", "기기를 재부팅할까요?", "要重启设备吗？", "要重新啟動裝置嗎？"))
+                .setMessage(AdvancedSettingsUi.localize(this,
+                        "Temporary root ends and parked processes are cleared. A failed exploit can be retried after the reboot.",
+                        "一時 root は解除され、待機中のプロセスも消去されます。失敗した実行は再起動後に再試行できます。",
+                        "임시 루트가 해제되고 대기 중인 프로세스가 정리됩니다. 실패한 실행은 재부팅 후 다시 시도할 수 있습니다.",
+                        "临时 Root 将结束，驻留进程也会清理。失败的运行可在重启后重试。",
+                        "暫時 Root 將結束，駐留程序也會清除。失敗的執行可在重新啟動後重試。"))
+                .setPositiveButton(AdvancedSettingsUi.localize(this, "Reboot", "再起動", "재부팅", "重启", "重新啟動"), (d, w) -> {
                     if (service == null) {
-                        toast("bind the service first");
+                        toast(AdvancedSettingsUi.localize(this, "Connect Shizuku first", "先に Shizuku に接続してください", "먼저 Shizuku에 연결하세요", "请先连接 Shizuku", "請先連線 Shizuku"));
                         return;
                     }
                     new Thread(() -> {
@@ -5210,7 +5298,7 @@ public class MainActivity extends ComponentActivity {
                         }
                     }).start();
                 })
-                .setNegativeButton("Cancel", null)
+                .setNegativeButton(GalaxyHomeUi.rootCancelLabel(this), null)
                 .show();
     }
 
@@ -5232,7 +5320,7 @@ public class MainActivity extends ComponentActivity {
     private void showAutoRootLog() {
         String log = AutoRoot.readLog(this);
         addLog(log.isEmpty() ? "auto-root log is empty" : log);
-        showTab(1);
+        GalaxyHomeUi.openLogTab();
     }
 
     /**

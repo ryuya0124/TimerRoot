@@ -66,6 +66,22 @@ object GalaxyRunState {
     fun safeStatus(context: Context): Status =
         runCatching { status(context) }.getOrElse { Status(Phase.FAILED, "boot_id_unavailable") }
 
+    /** Correct an earlier UI false negative when the completed native log
+     * and the live driver agree on the same kernel boot. */
+    @JvmStatic
+    @Synchronized
+    fun reconcileBzk6Success(context: Context, driverActive: Boolean) {
+        if (!driverActive || safeStatus(context).phase != Phase.FAILED || !bzk6Log.isFile)
+            return
+        val bootTime = System.currentTimeMillis() - SystemClock.elapsedRealtime()
+        if (bzk6Log.lastModified() < bootTime - 5_000L) return
+        val tail = runCatching { bzk6Log.readText().takeLast(20_000) }
+            .getOrDefault("")
+        if (tail.contains("KERNELSU_CONTROL_VALIDATED") ||
+            tail.contains("KERNELSU_PROOF_VALIDATED"))
+            finish(context, true, "")
+    }
+
     @JvmStatic
     @Synchronized
     fun claim(context: Context): Boolean {

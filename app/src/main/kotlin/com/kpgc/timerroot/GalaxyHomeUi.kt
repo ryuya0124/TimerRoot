@@ -2,7 +2,13 @@ package com.kpgc.timerroot
 
 import android.content.Context
 import android.os.Build
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -70,6 +76,7 @@ object GalaxyHomeUi {
         fun activateSusfs()
         fun reboot()
         fun advanced()
+        fun advancedAction(key: String, enabled: Boolean)
     }
 
     private data class Snapshot(
@@ -93,9 +100,26 @@ object GalaxyHomeUi {
         val runStage: String = "",
         val runPhase: String = "READY",
         val runReason: String = "",
+        val deviceMode: String = "—",
+        val deviceModel: String = "—",
+        val deviceKernel: String = "—",
+        val deviceProfile: String = "—",
+        val deviceKsud: String = "—",
+        val deviceKsu: String = "—",
+        val deviceSelinux: String = "—",
+        val deviceSeccomp: String = "—",
+        val rootAvailable: Boolean = false,
+        val backupStatus: String = "",
+        val backupListJson: String = "",
+        val profileCatalogJson: String = "",
+        val updateStatus: String = "",
     )
 
     private var snapshot by mutableStateOf(Snapshot())
+    private var currentTab by mutableIntStateOf(0)
+
+    @JvmStatic
+    fun openLogTab() { currentTab = 1 }
 
     @JvmStatic
     fun update(
@@ -119,12 +143,27 @@ object GalaxyHomeUi {
         runStage: String,
         runPhase: String,
         runReason: String,
+        deviceMode: String,
+        deviceModel: String,
+        deviceKernel: String,
+        deviceProfile: String,
+        deviceKsud: String,
+        deviceKsu: String,
+        deviceSelinux: String,
+        deviceSeccomp: String,
+        rootAvailable: Boolean,
+        backupStatus: String,
+        backupListJson: String,
+        profileCatalogJson: String,
+        updateStatus: String,
     ) {
         snapshot = Snapshot(title, subtitle, log.takeLast(8_000), samsung,
             connected, profileReady, buildPending, autoRoot, galaxyBackend,
             managerPackage, nextSummary, officialSummary, susfsEnabled,
             susfsChecked, susfsActive, runInProgress, prepareInProgress,
-            runStage, runPhase, runReason)
+            runStage, runPhase, runReason, deviceMode, deviceModel, deviceKernel,
+            deviceProfile, deviceKsud, deviceKsu, deviceSelinux, deviceSeccomp,
+            rootAvailable, backupStatus, backupListJson, profileCatalogJson, updateStatus)
     }
 
     @JvmStatic
@@ -245,9 +284,17 @@ object GalaxyHomeUi {
         }
         val locale = context.resources.configuration.locales[0]
         fun tr(japanese: String, english: String) = translate(locale, japanese, english)
-        var tab by remember { mutableIntStateOf(0) }
+        var advancedPage by remember { mutableStateOf<String?>(null) }
+        var advancedRevision by remember { mutableIntStateOf(0) }
         var showRootConfirmation by remember { mutableStateOf(false) }
         val state = snapshot
+        BackHandler(enabled = advancedPage != null) {
+            advancedPage = when {
+                advancedPage == "index" -> null
+                advancedPage!!.startsWith("picker") -> "profile"
+                else -> "index"
+            }
+        }
 
         MaterialTheme(colorScheme = colors) {
             Scaffold(
@@ -255,35 +302,55 @@ object GalaxyHomeUi {
                 bottomBar = {
                     NavigationBar {
                         NavigationBarItem(
-                            selected = tab == 0,
-                            onClick = { tab = 0 },
+                            selected = currentTab == 0,
+                            onClick = { currentTab = 0; advancedPage = null },
                             icon = { androidx.compose.material3.Icon(painterResource(R.drawable.ic_home), null) },
                             label = { Text(tr("ホーム", "Home")) },
                         )
                         NavigationBarItem(
-                            selected = tab == 1,
-                            onClick = { tab = 1 },
+                            selected = currentTab == 1,
+                            onClick = { currentTab = 1; advancedPage = null },
                             icon = { androidx.compose.material3.Icon(painterResource(R.drawable.ic_log), null) },
                             label = { Text(tr("ログ", "Log")) },
                         )
                         NavigationBarItem(
-                            selected = tab == 2,
-                            onClick = { tab = 2 },
+                            selected = currentTab == 2,
+                            onClick = { currentTab = 2; advancedPage = null },
                             icon = { androidx.compose.material3.Icon(painterResource(R.drawable.ic_settings), null) },
                             label = { Text(tr("設定", "Settings")) },
                         )
                     }
                 },
             ) { inset ->
-                Column(
-                    modifier = Modifier.fillMaxSize().padding(inset).verticalScroll(rememberScrollState())
-                        .padding(horizontal = 18.dp, vertical = 12.dp),
-                    verticalArrangement = Arrangement.spacedBy(16.dp),
-                ) {
-                    when (tab) {
+                AnimatedContent(targetState = currentTab to advancedPage,
+                    transitionSpec = {
+                        androidx.compose.animation.fadeIn(tween(180)) togetherWith
+                            androidx.compose.animation.fadeOut(tween(120))
+                    }, label = "page") { (shownTab, shownPage) ->
+                    Column(
+                        modifier = Modifier.fillMaxSize().padding(inset).verticalScroll(rememberScrollState())
+                            .padding(horizontal = 18.dp, vertical = 12.dp)
+                            .animateContentSize(),
+                        verticalArrangement = Arrangement.spacedBy(16.dp),
+                    ) {
+                    when {
+                        shownTab == 2 && shownPage != null -> {
+                            @Suppress("UNUSED_VARIABLE") val refresh = advancedRevision
+                            AdvancedSettingsUi.Screen(context, shownPage,
+                                { advancedPage = it },
+                                { key, enabled ->
+                                    actions.advancedAction(key, enabled)
+                                    advancedRevision++
+                                }, state.rootAvailable, state.deviceProfile,
+                                state.backupStatus, state.backupListJson,
+                                state.profileCatalogJson, state.updateStatus)
+                        }
+                        else -> when (shownTab) {
                         0 -> HomeScreen(state, actions, ::tr) { showRootConfirmation = true }
                         1 -> LogScreen(state, ::tr)
-                        else -> SettingsScreen(state, actions, ::tr)
+                        else -> SettingsScreen(state, actions, ::tr) { advancedPage = "index" }
+                        }
+                    }
                     }
                 }
             }
@@ -324,10 +391,13 @@ object GalaxyHomeUi {
     private fun HomeScreen(s: Snapshot, actions: Actions, tr: (String, String) -> String,
                            onRootRequest: () -> Unit) {
         val active = s.title == "Jailbreak mode" || s.title == "Root shell"
+        val statusColor by animateColorAsState(
+            targetValue = if (active) MaterialTheme.colorScheme.primaryContainer
+                else MaterialTheme.colorScheme.surfaceContainerHigh,
+            animationSpec = tween(220), label = "root status color")
         ElevatedCard(
             colors = CardDefaults.elevatedCardColors(
-                containerColor = if (active) MaterialTheme.colorScheme.primaryContainer
-                else MaterialTheme.colorScheme.surfaceContainerHigh,
+                containerColor = statusColor,
             ),
             modifier = Modifier.fillMaxWidth(),
         ) {
@@ -436,6 +506,33 @@ object GalaxyHomeUi {
                     if (s.autoRoot) tr("有効", "On") else tr("無効", "Off"))
             }
         }
+        ElevatedCard(modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                Text(tr("端末情報", "Device"), style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold)
+                listOf(
+                    tr("モード", "Mode") to s.deviceMode,
+                    tr("機種", "Model") to s.deviceModel,
+                    tr("カーネル", "Kernel") to s.deviceKernel,
+                    tr("プロファイル", "Profile") to s.deviceProfile
+                        .replace(" (auto)", " (" + tr("自動", "auto") + ")")
+                        .replace(" (pinned)", " (" + tr("固定", "pinned") + ")"),
+                    "ksud" to s.deviceKsud,
+                    "KernelSU" to s.deviceKsu,
+                    "SELinux" to s.deviceSelinux,
+                    "Seccomp" to s.deviceSeccomp,
+                ).forEachIndexed { index, (name, value) ->
+                    if (index > 0) HorizontalDivider()
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text(name, style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.weight(1f))
+                        Text(value, style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.weight(2f))
+                    }
+                }
+            }
+        }
     }
 
     @Composable
@@ -453,7 +550,8 @@ object GalaxyHomeUi {
     }
 
     @Composable
-    private fun SettingsScreen(s: Snapshot, actions: Actions, tr: (String, String) -> String) {
+    private fun SettingsScreen(s: Snapshot, actions: Actions, tr: (String, String) -> String,
+                               onAdvanced: () -> Unit) {
         Text(tr("設定", "Settings"), style = MaterialTheme.typography.headlineSmall)
         if (s.galaxyBackend) {
             Text(tr("root マネージャー", "Root manager"),
@@ -510,7 +608,7 @@ object GalaxyHomeUi {
                 }
             }
         }
-        FilledTonalButton(onClick = actions::advanced, modifier = Modifier.fillMaxWidth()) {
+        FilledTonalButton(onClick = onAdvanced, modifier = Modifier.fillMaxWidth()) {
             Text(tr("詳細設定を開く", "Open advanced controls"))
         }
         Text(tr("プロファイル、モジュール復旧、自動起動の詳細設定はここから開けます。",
@@ -560,6 +658,8 @@ object GalaxyHomeUi {
         "Shizuku is running · grant permission" -> tr("Shizuku の権限を許可してください", raw)
         "KernelSU loaded · su in u:r:ksu:s0 · gone after reboot" ->
             tr("KernelSU 動作中 · 再起動で解除", raw)
+        "KernelSU loaded · grant this app Superuser access" ->
+            tr("KernelSU 動作中 · このアプリに Superuser 権限を許可してください", raw)
         "uid=0 · u:r:shell:s0 · gone after reboot" -> tr("uid=0 · 再起動で解除", raw)
         else -> raw
     }
@@ -589,6 +689,11 @@ object GalaxyHomeUi {
     }
 
     private val korean = mapOf(
+        "auto" to "자동", "pinned" to "고정",
+        "Device" to "기기 정보", "Mode" to "모드", "Model" to "기종",
+        "Kernel" to "커널", "Profile" to "프로필",
+        "KernelSU loaded · grant this app Superuser access" to
+            "KernelSU 실행 중 · 이 앱에 Superuser 권한을 허용하세요",
         "Home" to "홈", "Log" to "로그", "Settings" to "설정",
         "System status" to "시스템 상태", "How it works" to "진행 순서",
         "Start and connect" to "시작 및 연결", "Check device" to "기기 확인",
@@ -662,6 +767,11 @@ object GalaxyHomeUi {
     )
 
     private val simplifiedChinese = mapOf(
+        "auto" to "自动", "pinned" to "固定",
+        "Device" to "设备信息", "Mode" to "模式", "Model" to "型号",
+        "Kernel" to "内核", "Profile" to "配置",
+        "KernelSU loaded · grant this app Superuser access" to
+            "KernelSU 已运行 · 请授予此应用 Superuser 权限",
         "Home" to "主页", "Log" to "日志", "Settings" to "设置",
         "System status" to "系统状态", "How it works" to "操作流程",
         "Start and connect" to "启动并连接", "Check device" to "检查设备",
@@ -735,6 +845,11 @@ object GalaxyHomeUi {
     )
 
     private val traditionalChinese = mapOf(
+        "auto" to "自動", "pinned" to "固定",
+        "Device" to "裝置資訊", "Mode" to "模式", "Model" to "型號",
+        "Kernel" to "核心", "Profile" to "設定檔",
+        "KernelSU loaded · grant this app Superuser access" to
+            "KernelSU 已運作 · 請授予此應用程式 Superuser 權限",
         "Home" to "首頁", "Log" to "記錄", "Settings" to "設定",
         "System status" to "系統狀態", "How it works" to "操作流程",
         "Start and connect" to "啟動並連線", "Check device" to "檢查裝置",

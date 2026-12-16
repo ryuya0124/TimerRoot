@@ -3712,6 +3712,11 @@ int main(int argc, char **argv)
 
     setvbuf(stdout, NULL, _IONBF, 0);
     signal(SIGPIPE, SIG_IGN);
+    if (argc > 1 && !strcmp(argv[1], "ksucontrol"))
+    {
+        logf("KSU_CONTROL_PROBE_V1\n");
+        return verify_ksu_control() == 0 ? 0 : 1;
+    }
     if (argc > 1 && !strcmp(argv[1], "pincheck"))
         return marker_pin_check();
     if (argc > 1 && !strcmp(argv[1], "wait"))
@@ -3766,6 +3771,12 @@ int main(int argc, char **argv)
     {
         umhpipe_mode = 1;
         umhproof_mode = 1;
+        g_pty_mode = 1;
+    }
+    if (argc > 1 && !strcmp(argv[1], "umhptyksu"))
+    {
+        umhpipe_mode = 1;
+        g_umh_ksu = 1;
         g_pty_mode = 1;
     }
 #ifndef TIMERROOT_UNSAFE_PTY_EXPERIMENT
@@ -3872,10 +3883,9 @@ int main(int argc, char **argv)
         }
         if (g_umh_ksu &&
             (access(KSU_ACTION_PATH, R_OK) != 0 ||
-             access(KSU_LOADER_PATH, R_OK) != 0))
+             (!g_pty_mode && access(KSU_LOADER_PATH, R_OK) != 0)))
         {
-            logf("[-] KernelSU assets missing: %s and %s are required\n",
-                 KSU_ACTION_PATH, KSU_LOADER_PATH);
+            logf("[-] KernelSU handoff assets missing\n");
             return 1;
         }
     }
@@ -4399,7 +4409,8 @@ int main(int argc, char **argv)
                              ROOT_UMH_PATH);
                     snprintf(ud.arg, sizeof(ud.arg), "%s", "-c");
                     if (snprintf(ud.command, sizeof(ud.command), "%s",
-                                 ROOT_UMH_COMMAND) >=
+                                 g_umh_ksu ? KSU_UMH_COMMAND :
+                                             ROOT_UMH_COMMAND) >=
                         (int)sizeof(ud.command))
                         park_forever("PTY helper command truncated");
                     {
@@ -4461,16 +4472,20 @@ int main(int argc, char **argv)
                     if (write(g_pty_master, "Q", 1) != 1)
                         park_forever("PTY work queue write failed");
                     logf("[+] PTY work queued through pty_write\n");
-                    for (int t = 0; t < 300; t++)
+                    for (int t = 0; t < (g_umh_ksu ? 900 : 300); t++)
                     {
-                        if (validate_root_proof() &&
-                            ((struct umh_kernel_data *)((unsigned char *)mark +
+                        if (((struct umh_kernel_data *)((unsigned char *)mark +
                                                        ROOT_UMH_DATA_OFF))
-                                    ->completion.done != 0)
+                                    ->completion.done != 0 &&
+                            (!g_umh_ksu || t % 10 == 0) &&
+                            (g_umh_ksu ? verify_ksu_control() == 0 :
+                                         validate_root_proof()))
                         {
                             ready = 1;
                             break;
                         }
+                        if (g_umh_ksu && ksu_install_failed())
+                            break;
                         usleep(100000);
                     }
                     if (((struct umh_kernel_data *)((unsigned char *)mark +
@@ -4519,8 +4534,15 @@ int main(int argc, char **argv)
                         park_forever("PTY restored pipe validation failed");
                     close(pf[0]);
                     close(pf[1]);
-                    logf(ready ? "ROOT_PROOF_VALIDATED\n" :
-                                 "PTY_HELPER_COMPLETED_WITHOUT_PROOF\n");
+                    if (ready && g_umh_ksu)
+                        logf(validate_root_proof() ?
+                                 "KERNELSU_PROOF_VALIDATED\n" :
+                                 "KERNELSU_CONTROL_VALIDATED\n");
+                    else if (ready)
+                        logf("ROOT_PROOF_VALIDATED\n");
+                    else
+                        logf(g_umh_ksu ? "KERNELSU_MISSING\n" :
+                                           "PTY_HELPER_COMPLETED_WITHOUT_PROOF\n");
                     if (g_held)
                         park_forever("PTY proof done; failed-plant zombies held");
                     return ready ? 0 : 1;

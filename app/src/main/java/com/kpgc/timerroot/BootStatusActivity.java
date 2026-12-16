@@ -284,9 +284,7 @@ public class BootStatusActivity extends Activity {
         ringParams.bottomMargin = dp(14);
         panel.addView(ring, ringParams);
 
-        title = new AppTitleView(this);
-        title.setText("Galaxy TimerRoot");
-        title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 32);
+        title = text("Galaxy TimerRoot", 32, Typeface.BOLD, 0xFFFFFFFF);
         title.setGravity(Gravity.CENTER);
         panel.addView(title);
 

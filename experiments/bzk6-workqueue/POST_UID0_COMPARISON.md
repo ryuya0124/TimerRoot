@@ -119,6 +119,12 @@ SusFS activation. A manager or UI reporting that KernelSU loaded only
 establishes the module began running; it does not mean the native parent
 finished restoring its pipe and SELinux state.
 
+Later BZK6 testing replaced the shared-worklist route with a PTY-owned work
+item. That route reached `KERNELSU_CONTROL_VALIDATED` only after the native
+parent restored its temporary PTY, SELinux, and pipe changes. The installed
+app then checks `su` and the selected DFRoot daemon. The paragraph above
+describes the earlier run and its older success marker.
+
 A possible different handoff is to change a work item that a user-owned
 kernel object queues through the normal API. The BZK6 BTF was checked for
 this: `tty_struct.hangup_work` is at `0x278` in a `0x2f8` object, and a

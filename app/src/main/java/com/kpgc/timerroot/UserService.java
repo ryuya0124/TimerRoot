@@ -119,8 +119,8 @@ public class UserService extends IUserService.Stub {
     private static final String BZK6_LOG = "/data/local/tmp/timer-bzk6-app.log";
     private static final String BZK6_KERNEL =
             "6.12.69-android16-6-p342046c-abogkiS948QOPS1BZK6-4k";
-    /** The live beta run corrupted a concurrent UFS work item. */
-    private static boolean bzk6WorkqueueReady() { return false; }
+    /** The PTY-owned route avoids the shared worklist insertion race. */
+    private static boolean bzk6WorkqueueReady() { return true; }
     private static final String WORK_DIR = "/data/local/tmp/w";
     private static final String KSUD = WORK_DIR + "/ksud";
     private static final String SU_CMD = "/data/local/tmp/timer-root-cmd.sh";
@@ -702,10 +702,11 @@ public class UserService extends IUserService.Stub {
     @Override
     public String prepareBzk6(String apkPath) {
         if (!bzk6WorkqueueReady())
-            return "BZK6 workqueue execution is paused after a kernel worklist race";
+            return "BZK6 PTY handoff is unavailable in this build";
         String problem = bzk6IdentityProblem();
         if (problem != null) return problem;
-        if (suActiveOnce()) return "KernelSU is active; reboot before changing the BZK6 backend";
+        if (bzk6ControlInfo().contains("KSU control verified"))
+            return "KernelSU is active; reboot before changing the BZK6 backend";
         try {
             android.content.Context context = serviceContext;
             if (context == null || context.getPackageManager()
@@ -731,7 +732,7 @@ public class UserService extends IUserService.Stub {
             }
             Os.chmod(marker.getAbsolutePath(), 0644);
             Os.rename(marker.getAbsolutePath(), BZK6_MANAGER);
-            return "staged BZK6 DFRoot handoff for " + managerPackage;
+            return "installed BZK6 PTY handoff for " + managerPackage;
         } catch (Throwable t) {
             Log.e(TAG, "BZK6 preparation failed", t);
             return "BZK6 preparation failed: " + t;
@@ -752,13 +753,63 @@ public class UserService extends IUserService.Stub {
         }
     }
 
+    private static boolean bzk6HasSafeControlProbe() {
+        byte[] marker = "KSU_CONTROL_PROBE_V1".getBytes(StandardCharsets.US_ASCII);
+        try (InputStream in = new FileInputStream(BZK6_BIN)) {
+            byte[] buf = new byte[1 << 16];
+            int carry = 0;
+            int n;
+            while ((n = in.read(buf, carry, buf.length - carry)) > 0) {
+                int len = carry + n;
+                if (indexOf(buf, len, marker) >= 0) return true;
+                carry = Math.min(marker.length - 1, len);
+                System.arraycopy(buf, len - carry, buf, 0, carry);
+            }
+        } catch (Throwable ignored) {
+        }
+        return false;
+    }
+
+    private String bzk6ControlInfo() {
+        // Older binaries treat an unknown argument as an exploit mode.
+        // Inspect the bytes before executing this read-only probe.
+        if (!new File(BZK6_BIN).canExecute() || !bzk6HasSafeControlProbe())
+            return "";
+        return execOutTimeout(BZK6_BIN + " ksucontrol", 5000);
+    }
+
+    /** The native check works before this app has its own Superuser grant. */
+    private boolean bzk6DriverMatchesSelection(String output) {
+        Matcher match = Pattern.compile(
+                "KSU control verified version=(\\d+) flags=0x([0-9a-fA-F]+)")
+                .matcher(output);
+        if (!match.find()) return false;
+        int version = Integer.parseInt(match.group(1));
+        int flags = Integer.parseInt(match.group(2), 16);
+        if ((flags & 5) != 5) return false;
+        return "com.rifsxd.ksunext".equals(managerPackage)
+                ? version == 33763
+                : version == 32767 || version == 32772;
+    }
+
+    private String bzk6Success(String tail) {
+        boolean granted = suActiveOnce();
+        return "root shell ready; KernelSU active (BZK6 PTY)\n"
+                + "TimerRoot Superuser: "
+                + (granted ? "granted" : "permission needed") + "\n" + tail;
+    }
+
     @Override
     public String runBzk6() {
         if (!bzk6WorkqueueReady())
-            return "root shell failed: BZK6 workqueue execution is paused after a kernel worklist race";
+            return "root shell failed: BZK6 PTY handoff is unavailable in this build";
         String problem = bzk6IdentityProblem();
         if (problem != null) return "root shell failed: " + problem;
-        if (suActiveOnce()) return "root shell ready; KernelSU active (already loaded)";
+        String activeControl = bzk6ControlInfo();
+        if (activeControl.contains("KSU control verified"))
+            return bzk6DriverMatchesSelection(activeControl)
+                    ? bzk6Success(activeControl)
+                    : "root shell failed: active KernelSU does not match selected manager";
         if (bzk6Process != null && bzk6Process.isAlive())
             return "root shell failed: BZK6 attempt already running in this boot";
         if (!new File(BZK6_BIN).canExecute() || !new File(BZK6_HELPER).isFile()
@@ -775,7 +826,7 @@ public class UserService extends IUserService.Stub {
             return "root shell failed: BZK6 manager selection unavailable";
         }
         try {
-            ProcessBuilder pb = new ProcessBuilder(BZK6_BIN, "umhpipe-ksu");
+            ProcessBuilder pb = new ProcessBuilder(BZK6_BIN, "umhptyksu");
             pb.directory(new File("/data/local/tmp"));
             pb.redirectErrorStream(true);
             pb.redirectOutput(new File(BZK6_LOG));
@@ -787,16 +838,22 @@ public class UserService extends IUserService.Stub {
                 // A live driver can appear before the native parent restores
                 // its temporary kernel byte and redirected pipe. Starting
                 // SusFS or modules at that point increases workqueue traffic.
-                if (tail.contains("KERNELSU_PROOF_VALIDATED") && suActiveOnce())
-                    return "root shell ready; KernelSU active (BZK6 workqueue)\n"
-                            + tail;
+                if (tail.contains("KERNELSU_PROOF_VALIDATED") ||
+                        tail.contains("KERNELSU_CONTROL_VALIDATED")) {
+                    return bzk6DriverMatchesSelection(tail)
+                            ? bzk6Success(tail)
+                            : "root shell failed: KernelSU driver does not match "
+                                    + "selected manager\n" + tail;
+                }
                 if (!bzk6Process.isAlive()) break;
                 if (tail.contains("KERNELSU_MISSING") ||
                         tail.contains("umh critical state not committed")) break;
             }
-            if (bzk6LogTail().contains("KERNELSU_PROOF_VALIDATED") && suActiveOnce())
-                return "root shell ready; KernelSU active (BZK6 workqueue)\n"
-                        + bzk6LogTail();
+            String tail = bzk6LogTail();
+            if ((tail.contains("KERNELSU_PROOF_VALIDATED") ||
+                    tail.contains("KERNELSU_CONTROL_VALIDATED")) &&
+                    bzk6DriverMatchesSelection(tail))
+                return bzk6Success(tail);
             return "root shell failed\n" + bzk6LogTail();
         } catch (Throwable t) {
             return "root shell failed: " + t + "\n" + bzk6LogTail();
@@ -2223,7 +2280,9 @@ public class UserService extends IUserService.Stub {
     public String info() {
         // Probe su first: it is both the ksu flag and the fallback for
         // getenforce, which the shell uid cannot read from selinuxfs.
-        String ksu = execOut("/system/bin/su -c id").contains("u:r:ksu:s0")
+        boolean suGranted = suActiveOnce();
+        String ksu = (AutoRoot.isS948QBzk6()
+                ? bzk6ControlInfo().contains("KSU control verified") : suGranted)
                 ? "active" : "not loaded";
         String selinux = execOut("getenforce");
         if ("active".equals(ksu)
@@ -2240,8 +2299,9 @@ public class UserService extends IUserService.Stub {
         if (samsungMode()) {
             // The Samsung chain uses the bundled ksud and does not print the
             // manager-discovery "version=ksud..." line the generic log has.
-            if (execOutTimeout("grep -m1 '^kernelsu ' /proc/modules", 3000)
-                    .contains("kernelsu")) {
+            if ("active".equals(ksu) ||
+                    execOutTimeout("grep -m1 '^kernelsu ' /proc/modules", 3000)
+                            .contains("kernelsu")) {
                 ksud = AutoRoot.isS948QBzk6()
                         ? (AutoRoot.SAMSUNG_MANAGER_PACKAGE.equals(managerPackage)
                             ? "bundled KernelSU ksud" : "bundled KernelSU-Next ksud")
@@ -2256,7 +2316,7 @@ public class UserService extends IUserService.Stub {
             }
         }
         return "selinux=" + selinux + "\nseccomp=" + seccomp + "\nksud=" + ksud
-                + "\nksu=" + ksu + "\n";
+                + "\nksu=" + ksu + "\nsu_granted=" + suGranted + "\n";
     }
 
     /**
@@ -2307,6 +2367,8 @@ public class UserService extends IUserService.Stub {
      */
     @Override
     public boolean ksuActive() {
+        if (AutoRoot.isS948QBzk6())
+            return bzk6ControlInfo().contains("KSU control verified");
         for (int i = 0; i < 10; i++) {
             if (execOutTimeout("/system/bin/su -c id", 3000).contains("u:r:ksu:s0")) {
                 return true;
