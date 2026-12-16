@@ -129,6 +129,8 @@ public class MainActivity extends ComponentActivity {
     private boolean rootOpen;
     private final AtomicBoolean rootRunInProgress = new AtomicBoolean();
     private final AtomicBoolean prepareInProgress = new AtomicBoolean();
+    private final AtomicBoolean susfsActivationInProgress = new AtomicBoolean();
+    private final AtomicBoolean susfsAutoAttempted = new AtomicBoolean();
     private volatile String rootRunStage = "";
     private boolean downloading;
     private boolean autoRefreshRunning;
@@ -372,6 +374,7 @@ public class MainActivity extends ComponentActivity {
             @Override public void susfs(boolean enabled) {
                 AutoRoot.setSusfsEnabled(MainActivity.this, enabled);
                 publishGalaxyUi();
+                if (enabled) maybeAutoActivateSusfs();
             }
             @Override public void checkSusfs() { checkSusfsStatus(); }
             @Override public void activateSusfs() { MainActivity.this.activateSusfs(); }
@@ -2248,7 +2251,10 @@ public class MainActivity extends ComponentActivity {
             new Thread(() -> {
                 try {
                     parseInfo(service.info());
-                    ui.post(this::applyDetails);
+                    ui.post(() -> {
+                        applyDetails();
+                        maybeAutoActivateSusfs();
+                    });
                 } catch (Throwable t) {
                     Log.i(TAG, "info failed: " + t);
                 }
@@ -2423,15 +2429,43 @@ public class MainActivity extends ComponentActivity {
         if (!AutoRoot.susfsEnabled(this) || !SusfsSupport.supported()
                 || !susfsChecked
                 || susfsActive) return;
+        startSusfsActivation(false);
+    }
+
+    /** Catch up when KernelSU's Superuser grant arrives after the native success marker. */
+    private void maybeAutoActivateSusfs() {
+        if (!AutoRoot.susfsEnabled(this) || !SusfsSupport.supported()
+                || service == null || !suGranted || susfsActive
+                || rootRunInProgress.get() || susfsAutoAttempted.get()
+                || GalaxyRunState.safeStatus(this).getPhase()
+                    != GalaxyRunState.Phase.SUCCEEDED) return;
+        startSusfsActivation(true);
+    }
+
+    private void startSusfsActivation(boolean automatic) {
+        if (!susfsActivationInProgress.compareAndSet(false, true)) return;
+        if (automatic) susfsAutoAttempted.set(true);
+        IUserService currentService = service;
         new Thread(() -> {
             try {
-                addLog(SusfsSupport.activate(this, service));
+                if (!SusfsSupport.readActive(this, currentService)) {
+                    addLog(SusfsSupport.activate(this, currentService));
+                }
+                susfsActive = true;
+                susfsChecked = true;
             } catch (Throwable t) {
                 addLog("SusFS activation needs attention: " + t.getMessage());
+                try {
+                    susfsActive = SusfsSupport.readActive(this, currentService);
+                    susfsChecked = true;
+                } catch (Throwable ignored) {
+                    susfsActive = false;
+                    susfsChecked = false;
+                }
+            } finally {
+                susfsActivationInProgress.set(false);
+                ui.post(this::publishGalaxyUi);
             }
-            susfsActive = SusfsSupport.isActive(this, service);
-            susfsChecked = true;
-            ui.post(this::publishGalaxyUi);
         }).start();
     }
 
@@ -3393,16 +3427,10 @@ public class MainActivity extends ComponentActivity {
                     if (AutoRoot.isS948QBzk6()) {
                         suGranted = out.contains("TimerRoot Superuser: granted");
                         if (!suGranted)
-                            addLog("KernelSU is active. Grant Galaxy TimerRoot"
-                                    + " Superuser access for SUSFS and other root actions.");
+                            addLog("KernelSU is active; waiting for TimerRoot"
+                                    + " Superuser access before SUSFS activation.");
                     }
                     addLog("Samsung chain complete");
-                    if (AutoRoot.susfsEnabled(this) && SusfsSupport.supported()
-                            && (!AutoRoot.isS948QBzk6() || suGranted)) {
-                        susfsActive = GalaxyRootWorkflow.activateSusfsAfterRoot(this,
-                                service, this::addLog);
-                        susfsChecked = true;
-                    }
                     ui.post(() -> {
                         applyDetails();
                         refreshDetails();
@@ -3421,7 +3449,19 @@ public class MainActivity extends ComponentActivity {
             } finally {
                 rootRunInProgress.set(false);
                 rootRunStage = "";
-                ui.post(this::publishGalaxyUi);
+                ui.post(() -> {
+                    publishGalaxyUi();
+                    if (rootOpen && AutoRoot.susfsEnabled(this)
+                            && SusfsSupport.supported()) {
+                        refreshDetails();
+                        ui.postDelayed(() -> {
+                            if (!isDestroyed() && !susfsActive) refreshDetails();
+                        }, 5_000);
+                        ui.postDelayed(() -> {
+                            if (!isDestroyed() && !susfsActive) refreshDetails();
+                        }, 15_000);
+                    }
+                });
             }
         }).start();
     }

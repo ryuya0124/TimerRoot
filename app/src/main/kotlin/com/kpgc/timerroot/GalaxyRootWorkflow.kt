@@ -74,16 +74,4 @@ object GalaxyRootWorkflow {
         return RunResult(true, ready.samsung, output, rootOpen)
     }
 
-    @JvmStatic
-    fun activateSusfsAfterRoot(context: Context, service: IUserService,
-                               log: Consumer<String>): Boolean {
-        if (!AutoRoot.susfsEnabled(context) || !SusfsSupport.supported()) return false
-        return try {
-            log.accept(SusfsSupport.activate(context, service))
-            true
-        } catch (e: Exception) {
-            log.accept("SusFS activation needs attention: ${e.message}")
-            false
-        }
-    }
 }
