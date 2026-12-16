@@ -4432,10 +4432,12 @@ int main(int argc, char **argv)
                      UMH_EXEC_WORK_STATIC + g_slide, worklist, wn);
                 if (wn != (int)sizeof(wl))
                 {
-                    unsigned long long empty[2] = {worklist, worklist};
-
-                    (void)user_pipe_write(pf[1], (unsigned char *)mark,
-                                          worklist, empty, sizeof(empty));
+                    /* A short write may have changed only one link.  A
+                     * producer may also have queued a real work item after
+                     * our last snapshot.  Writing an empty head here can
+                     * orphan that item and turn a recoverable failure into
+                     * list_del corruption.  Do not guess at the live list;
+                     * leave the experiment parked for a normal reboot. */
                     (void)user_pipe_write(
                         pf[1], (unsigned char *)mark,
                         SELINUX_STATE_STATIC + g_slide,

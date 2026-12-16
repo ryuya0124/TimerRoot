@@ -2,6 +2,8 @@
 
 Source review on 2026-12-16. No Galaxy command was run for this comparison.
 The target is SM-S948Q / S948QOPS1BZK6. The app's BZK6 run gate stays closed.
+Compared snapshots: yoro1836/SamTimer `8cb22cc`,
+MocLG/Time-My-Galaxy `6aa6c36`, RiosWesley/SamTimer `4c90361`.
 
 | Project and tested target | How the privileged stage starts | What happens after it starts | Relevance to BZK6 |
 | --- | --- | --- | --- |
@@ -17,6 +19,44 @@ The target is SM-S948Q / S948QOPS1BZK6. The app's BZK6 run gate stays closed.
 2. **Entering that context without corrupting the kernel.** The TimerRoot BZK6 branch writes two worklist pointers directly with `user_pipe_write`, without `worker_pool.lock`. The recorded reboot shows `list_del corruption` in `work_grab_pending` while UFS cancels a different work item. The exact concurrent interleaving is not established, but the list is unsafe after that observation. Copying another project's `ksud` script or DFRoot bootstrap does not change this earlier operation.
 
 The BZK6 experiment already reached a genuine UID-0 kernel helper and, on one boot, loaded KernelSU with `su -c id` returning UID 0. That establishes the downstream loader can work on this build. The subsequent panic establishes that the entry method cannot be shipped as is. A different post-UID 0 script will not repair the list.
+
+## Exact publication difference (2026-12-16)
+
+The local BZK6 code validates an idle `events_unbound` pool, prepares a fake
+work item and fake pool-workqueue, then writes `{entry, entry}` across the
+pool head's `next` and `prev` with one 16-byte `user_pipe_write`. That write
+copies `next` before `prev`. A real `queue_work()` between those stores can
+observe `next=entry, prev=head`; its insertion or later cancellation can
+leave a real item with mismatched neighbors. The observed UFS
+`work_grab_pending`/`list_del corruption` is consistent with this schedule.
+The kernel trace does not identify the exact interleaving.
+
+Current `yoro1836/SamTimer` invokes its `umhpipe` mode. It uses the real
+pool-workqueue and adjusts its counters, then writes `prev` first, checks
+`next`, and writes `next` second. This removes the specific `next`-first
+intermediate state. It still performs the read and writes outside
+`worker_pool.lock`: a real producer can enqueue after the check and before
+the first write, so copying this code is a mitigation, not a proven repair.
+`MocLG/Time-My-Galaxy` checks for an idle pool and also writes the two head
+links directly; it has the same synchronization gap. Differences in fake
+versus real pool-workqueue accounting need separate 6.12 review and do not
+explain the UFS item's broken list links.
+
+One local failure path was corrected: a short worklist write used to reset
+both head links to the empty state. At that point another producer may own
+the list, so the reset could orphan its item. The source now leaves the list
+untouched and parks the experiment. This removes an unsafe rollback, but
+does not make publication safe. The app's BZK6 gate remains closed.
+
+A possible different handoff is to change a work item that a user-owned
+kernel object queues through the normal API. The BZK6 BTF was checked for
+this: `tty_struct.hangup_work` is at `0x278` in a `0x2f8` object, and a
+`subprocess_info` needs `0x60` bytes from that point. Although it fits,
+the payload overlaps the TTY's `disc_data`, `files_lock`, `tty_files`, and
+`SAK_work`. PTY close also reinitializes `hangup_work` before queuing the
+release callback. Replacing that callback is therefore not a safe fix.
+Other user-controlled work items require the same lifetime, overlap, and
+normal-queue checks before considering a device attempt.
 
 ## Port direction
 
