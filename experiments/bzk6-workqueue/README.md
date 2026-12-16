@@ -212,6 +212,29 @@ byte and returns zero without queuing work when it is empty. Thus changing
 `modprobe_path` cannot trigger the legitimate workqueue on this build. The
 route remains rejected; no live kernel code or rodata was patched.
 
+## Static helper string alternative: rejected (2026-12-16)
+
+A separate, research-only candidate attempted to avoid touching
+`worker_pool.worklist`. The exact BZK6 boot Image showed that
+`call_usermodehelper_setup` points at the empty static helper string at Image
+offset `0x19446ed`. The candidate would temporarily replace that string
+with `/tmp/x`, trigger a normal `request_module` call, and restore the bytes
+after a UID-0 proof. It did **not** modify the installed app or enable its
+BZK6 run gate.
+
+One physical attempt on boot `33745577-228f-4396-b827-90d5a391ec1f`
+reached the arbitrary kernel read/write primitive and logged a successful
+SELinux state write. The next seven-byte write to the static helper string
+caused a fatal permission fault. The following boot's `last_kmsg` identifies
+PID 31737 (`timerroot-bzk6-`), a kernel write to read-only direct-map address
+`ffffff80491946ed`, `__arch_copy_from_user` from `pipe_write`, and
+`Kernel panic - not syncing: Oops: Fatal exception`. No helper proof or
+KernelSU load was recorded. The phone returned on boot
+`629bc5c9-34aa-401a-ab16-077a06c43082` with SELinux Enforcing; DFRoot was
+started afterward for log recovery. The alternative was removed from the
+source, and the app's BZK6 gate remains closed. Retrying the same rodata
+write would reproduce the fault.
+
 ## DFRoot handoff audit
 
 The historical TimerRoot `ksu-install.sh` is not DFRoot's post-execution chain.
