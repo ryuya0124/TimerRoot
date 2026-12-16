@@ -394,6 +394,27 @@ static void pin(int cpu)
     CPU_SET(cpu, &set);
     sched_setaffinity(0, sizeof(set), &set);
 }
+
+static int required_cpus_available(void)
+{
+    cpu_set_t allowed;
+    static const int required[] = {1, 2, 3};
+
+    CPU_ZERO(&allowed);
+    if (sched_getaffinity(0, sizeof(allowed), &allowed) != 0)
+    {
+        logf("[-] cannot read CPU affinity errno=%d\n", errno);
+        return 0;
+    }
+    for (unsigned i = 0; i < sizeof(required) / sizeof(required[0]); i++)
+        if (!CPU_ISSET(required[i], &allowed))
+        {
+            logf("[-] required CPU %d unavailable in this shell's cpuset; "
+                 "use normal wireless ADB or Shizuku\n", required[i]);
+            return 0;
+        }
+    return 1;
+}
 static unsigned u32(const unsigned char *b, size_t o)
 {
     unsigned v;
@@ -3710,6 +3731,8 @@ int main(int argc, char **argv)
              "umhpipe | umhpipe-ksu\n");
         return 2;
     }
+    if (!required_cpus_available())
+        return 78;
     if (umhpipe_mode && !g_umh_dry)
     {
         if (unlink(ROOT_PROOF_PATH) != 0 && errno != ENOENT)

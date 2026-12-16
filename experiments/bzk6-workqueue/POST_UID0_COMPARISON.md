@@ -83,6 +83,35 @@ accepted the retained 7/7 manual-attempt state. This is a bounded preflight
 correction based on observed conditions, not a solution to a producer that
 queues immediately after the final snapshot. The app gate remains closed.
 
+## Bounded physical proof (2026-12-16)
+
+One `umhproof` run on `SM-S948Q / S948QOPS1BZK6` reached a genuine kernel
+usermode helper: the proof file reported UID 0 and `u:r:kernel:s0`, and the
+native process printed `ROOT_PROOF_VALIDATED` before exiting successfully.
+The `events_unbound` pool was fully idle (5 of 5 workers) at the checked
+snapshots. Immediate post-run checks found the same boot ID
+(`83daf8b7-4c75-45b9-be70-f18ec0ff6981`), SELinux Enforcing, unchanged
+`system_server` and SystemUI PIDs, and tracefs disabled with no triggers.
+This run did not load KernelSU or establish that the unlocked worklist
+insertion is stable. No second UAF attempt was made.
+
+The TailADB shell's cpuset allowed CPUs `0-1,4-5`, excluding the native
+experiment's required CPUs 2 and 3. Its earlier trace probe failed before
+the UAF with no page event pairs. The normal wireless ADB shell allowed
+CPUs `0-7`; its `ids` probe found 1,029 pairs, and the proof run used this
+transport. The native preflight now checks CPU affinity and rejects a shell
+that cannot run the required CPUs before entering the exploit path. A later
+TailADB transfer attempt failed because the transport was offline; it did
+not run another probe. LAN ADB also became unavailable temporarily. On
+reconnection, the phone had a new boot ID
+(`36807f9d-54a5-486a-948d-a5807be61dbd`). Its reported boot reason was
+`reboot,_(uid:_0_pid:_12010_processname:_app_process)`. The user confirmed
+they had normally rebooted the phone. This is not evidence of a delayed
+kernel panic from the proof run. SELinux was Enforcing and both system
+services were running on the new boot. The proof file and temporary native
+binary were removed after reconnection. The proof confirms one successful
+UID-0 handoff, not sustained stability or KernelSU loading.
+
 The app waits for `KERNELSU_PROOF_VALIDATED` before returning success from
 `runBzk6()`. SusFS activation is later in `MainActivity`. Since the marker
 is absent, the preserved app log does not support attributing the panic to
