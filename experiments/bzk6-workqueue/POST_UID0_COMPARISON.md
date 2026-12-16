@@ -48,6 +48,42 @@ the list, so the reset could orphan its item. The source now leaves the list
 untouched and parks the experiment. This removes an unsafe rollback, but
 does not make publication safe. The app's BZK6 gate remains closed.
 
+## Manual native run versus app run
+
+The app's preserved `/data/local/tmp/timer-bzk6-app.log` was read through
+Tail ADB without changing the device. The installed native binary's SHA-256
+is `0aad02ddeb761480d3b7e273f0038ff8ef66e54331519a8a66d0f09e46712491`.
+Rebuilding `timer.c` at integration commit `46ee470` with the repository's
+NDK flags produces exactly that hash and size (343344 bytes). This fixes the
+app run to a known source revision rather than assuming the current source
+was installed.
+
+Compared with pre-integration `1bb8d98`, that native revision added
+`SIGTERM`/`SIGHUP`/`SIGINT` ignores and `setsid()` before the exploit, stops
+its helper loops after insertion, detects a loader failure, and reports an
+already-live KernelSU control channel separately. It did **not** change
+the 16-byte worklist insertion. The app used Shizuku's shell service and
+selected KernelSU-Next; the successful separate run used an ADB shell and
+the official KernelSU pair. The direct-run success log was not retained in
+the reviewed files, so its exact worker-pool occupancy cannot be compared.
+
+In the retained manual attempt log, the pool had 7 workers and 7 idle just
+before insertion, and the fake work was consumed before readback. That
+attempt's loader failed, so it is **not** the separate successful run. In
+the app log, the pool had 5 workers and 4 idle. The last native record is
+`umh worklist insertion verified`; neither consumption nor the parent's
+`KERNELSU_PROOF_VALIDATED` cleanup marker appears. This is consistent with
+more queue activity during the app run, but does not establish whether the
+app wrapper, the different module, or ordinary background work caused it.
+The unchanged insertion algorithm is the demonstrated common risk.
+
+The app waits for `KERNELSU_PROOF_VALIDATED` before returning success from
+`runBzk6()`. SusFS activation is later in `MainActivity`. Since the marker
+is absent, the preserved app log does not support attributing the panic to
+SusFS activation. A manager or UI reporting that KernelSU loaded only
+establishes the module began running; it does not mean the native parent
+finished restoring its pipe and SELinux state.
+
 A possible different handoff is to change a work item that a user-owned
 kernel object queues through the normal API. The BZK6 BTF was checked for
 this: `tty_struct.hangup_work` is at `0x278` in a `0x2f8` object, and a

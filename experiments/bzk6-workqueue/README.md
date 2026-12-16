@@ -173,10 +173,13 @@ but found the empty head. This is consistent with another producer adding
 work concurrently with TimerRoot's unlocked insertion or the worker's
 consumption of the fake item. The trace proves worklist corruption; it does
 not establish the exact interleaving. KernelSU-Next itself loaded, and the
-panic stack does not name its code or SusFS. The app's early success return
-and automatic SusFS stage may have increased concurrency before the native
-parent finished, but the unsafe worklist insertion must be redesigned before
-another run. Beta 2 blocks the path in the UI, preflight, and shell service.
+panic stack does not name its code or SusFS. The preserved app log stops at
+`umh worklist insertion verified` and has no `KERNELSU_PROOF_VALIDATED`
+marker. The service waits for that marker before returning success, and SusFS
+activation follows the service result. The record therefore does not show
+that SusFS ran before the panic. The unsafe worklist insertion must be
+redesigned before another run. Beta 2 blocks the path in the UI, preflight,
+and shell service.
 `logf` now flushes stdio before `fsync` so future diagnostic lines reach disk.
 
 ## Native `request_module` alternative check (2026-12-16)
