@@ -235,6 +235,60 @@ started afterward for log recovery. The alternative was removed from the
 source, and the app's BZK6 gate remains closed. Retrying the same rodata
 write would reproduce the fault.
 
+## PTY-owned work item: read-only preflight (2026-12-16)
+
+The exact BZK6 BTF places `tty_port.buf` at `+0`, its `work` at `+0x8`,
+`sentinel` at `+0x60`, and `tail` at `+0x90`. Recovered Image symbols place
+`flush_to_ldisc` at static `0xffffffc08037f384`, with this image's
+`+0x160000` virtual load offset already accounted for. Android's 6.12
+[`pty_common_install`](https://android.googlesource.com/kernel/common/+/refs/heads/android16-6.12/drivers/tty/pty.c)
+allocates two `tty_port` objects, first the slave's; its master write calls
+`tty_insert_flip_string_and_push_buffer` on that slave. The latter uses
+[`queue_work(system_unbound_wq, &buf->work)`](https://android.googlesource.com/kernel/common/+/refs/heads/android16-6.12/drivers/tty/tty_buffer.c).
+`tty_buffer_init` initializes this work item only when creating the port.
+
+With DFRoot already active, `pty-layout-probe.c` used ordinary PTY creation
+and one-byte write, with no TimerRoot UAF or kernel write. The raw trace
+recorded two `0x1b0` allocations at runtime sites
+`0xffffffc080d07754` and `0xffffffc080d07770` on boot
+`629bc5c9-34aa-401a-ab16-077a06c43082`, followed by queueing work at
+`first_port+0x8` (`0xffffff883287e408`) with function
+`0xffffffc08036f384` (`flush_to_ldisc`). The trace event identifies
+`events_unbound`. The trace state and event filters were restored to off
+and `none`; the boot ID did not change.
+
+`umhptyread` is an **isolated, unsafe-macro-only** native preflight. It
+creates and primes its own PTY, traces both port allocations, enters the
+existing TimerRoot pipe-read path, then checks the slave port's head, tail,
+work-list links, and original function. It parks for a normal reboot without
+changing the work callback. The packaged app still blocks BZK6. The read preflight ran while the
+user's DFRoot temporary root was active. On the same boot it reached
+`PTY_READ_READY`: the slave port was `0xffffff88ea9f0000`, head and tail
+both pointed to `0xffffff889ecd4000` rather than the sentinel, the work
+entry was self-linked, and the original callback matched the Image-derived
+`0xffffffc08036f384`. The complete log was saved as
+`/tmp/timerroot-bzk6-pty-read-run1.log` on the Mac before the required
+normal reboot. This validated the read-only preflight on BZK6. The
+overlapping `tty_bufhead.lock`, `priority`, and `sentinel.next` fields require
+a quiet work item and a recoverable original snapshot. The work must
+complete before restoring those bytes or closing either PTY descriptor.
+
+The isolated `umhptyproof` then ran **once** on a clean boot,
+`cfcd9490-fd4a-4d7a-bd40-f1a0c6f779db`, with ADB UID 2000 and no `su`
+available beforehand. It leaked and primed its own slave port, checked the
+head/tail and idle work entry, saved the 72 overlapping bytes, and changed
+only that PTY's callback and adjacent state. A one-byte master write queued
+the work through the kernel's normal API. The helper created a root-owned
+proof with `uid=0(root)` and `u:r:kernel:s0`; the native log printed
+`ROOT_PROOF_VALIDATED`. It then restored the saved PTY bytes, the original
+SELinux state, and the pipe backing. The same boot ID remained, system_server
+and SystemUI were running, and `getenforce` reported `Enforcing`. The full
+log was saved as `/tmp/timerroot-bzk6-pty-proof-run1.log` on the Mac. A
+normal reboot was requested to clear the held timer zombie and trace
+triggers. This establishes a working UID-0 handoff for this build in one
+physical run; it does not yet establish repeat stability or a working
+KernelSU handoff from the PTY route.
+
 ## DFRoot handoff audit
 
 The historical TimerRoot `ksu-install.sh` is not DFRoot's post-execution chain.
