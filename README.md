@@ -1,31 +1,39 @@
 # Galaxy TimerRoot
 
-Android の一時 root を試すための [Chillet's Laboratory](https://github.com/MVN123123123123123/chillets-laboratory) / TimerRoot 派生版です。Galaxy S26 Ultra 日本版 `SM-S948Q` の `S948QOPS1BZK6` に対応するプロファイルを追加しました。元プロジェクトの他機種向けプロファイルも残しています。
+対応する Android 端末で、一時的な root と KernelSU の読み込みを試すアプリです。端末の通常再起動で一時 root は解除されます。
 
-## 使い方
+**実機で確認した環境:** 日本版 Galaxy S26 Ultra（`SM-S948Q`）、ビルド `S948QOPS1BZK6`。この組み合わせで、アプリから KernelSU-Next を読み込み、root シェルが動作することを確認しています。他の端末向けプロファイルも収録していますが、この派生版ですべての端末を実機確認したわけではありません。
 
-1. 対応する KernelSU または KernelSU-Next のマネージャーをインストールします。Galaxy S26 Ultra / BZK6 では、設定画面で **KernelSU 3.3.2** または **KernelSU-Next 3.4.2** を選べます。初期値は KernelSU-Next です。
-2. Shizuku を起動し、Galaxy TimerRoot に使用を許可します。
-3. ホーム画面で端末を確認し、**一時 root** を押します。実行前にバイナリ、端末、マネージャーを自動確認します。
-4. 成功時は状態とログを確認します。SUSFS は設定で切り替えられ、初期値はオンです。すでに有効な場合、有効化ボタンは押せません。
+## できること
 
-マネージャーを切り替えて再実行する前には、端末を**通常再起動**してください。失敗後も同じ起動中には再実行できません。自動起動は初期状態で無効です。BZK6 の自動実行は引き続き停止しています。
+- 端末とカーネルの対応を確認してから、一時 root を実行
+- KernelSU または KernelSU-Next のマネージャーを選択し、SUSFS の使用を設定
+- Shizuku の接続、実行ログの確認、ログの書き出し
+- KernelSU モジュールを一括で無効化する復旧機能
 
-## 対応状況
+ホーム画面に操作の順番と端末情報を表示します。画面は日本語、英語、韓国語、中国語（簡体字・繁体字）に対応しています。
 
-`SM-S948Q` / `S948QOPS1BZK6` では、以前の共有 worklist 経路でカーネルパニックを確認したため、その経路は停止しています。新しい PTY 所有の作業項目を使う経路では、アプリから KernelSU-Next 3.4.2 を読み込み、`su -c id` が UID 0 / `u:r:ksu:s0` を返すこと、SELinux が Enforcing に戻ることを実機確認しました。この経路は上記の型番とビルドに限定しています。
+## ダウンロードと使い方
 
-他機種の対応状況は[対応機種一覧](docs/supported-devices.md)を参照してください。既存のプロファイルを保持していますが、この派生版で全機種を実機再試験したわけではありません。
+APK は **[リリース一覧](https://github.com/ryuya0124/TimerRoot/releases)** から入手できます。Galaxy S26 Ultra で使う場合は、端末情報の型番とビルド番号が上記と一致することを確認してください。
 
-## 言語と画面
+1. 対応する **KernelSU または KernelSU-Next のマネージャー**と **Shizuku** をインストールします。対応するマネージャーの版はアプリの設定画面に表示されます。初期選択は KernelSU-Next です。
+2. Shizuku を起動し、Galaxy TimerRoot からの使用を許可します。
+3. アプリのホーム画面で端末の状態を確認し、**「一時 root を開始」**を押します。必要な準備と対応確認は実行前に行われます。
+4. 成功後はホーム画面で KernelSU の状態を確認します。アプリから root 権限を使う機能には、マネージャーで Galaxy TimerRoot への Superuser 許可が必要です。
 
-主画面と詳細設定は Kotlin と Material 3 で、操作の順番をホーム画面に表示します。Home の Device 欄に端末情報をまとめています。日本語・英語・韓国語・簡体字中国語・繁体字中国語に対応します。Galaxy 向けの準備、実行前検査、実行制御、マネージャー検査、SUSFS 制御も Kotlin です。カーネルへ作用する低レベルのコードはネイティブ実装を維持しています。
+実行に失敗した場合、**同じ起動中には再試行できません**。端末を通常再起動してから試してください。マネージャーの切り替えにも通常再起動が必要です。Galaxy S26 Ultra / BZK6 の自動 root は停止中で、手動実行のみ対応しています。
 
-## 詳細・クレジット
+問題が起きた場合は、詳細設定の **「ログを書き出す」**から ZIP を保存し、[Issue](https://github.com/ryuya0124/TimerRoot/issues) に状況とともに添付してください。
 
-- [Galaxy BZK6 の解析・実機検証](docs/s948q-bzk6-port.md)
-- [インストールと操作](docs/installation.md)
-- [開発とビルド](docs/building.md)
-- [元プロジェクトと協力者のクレジット](docs/contributions.md)
+## 対応機種
 
-アプリ部分は [MIT License](LICENSE) です。含まれるネイティブコードと Shizuku API のライセンスは各配布元に従います。
+収録プロファイルと端末ごとの確認状況は[対応機種一覧](docs/supported-devices.md)を参照してください。型番だけでなく、**カーネルとビルド番号の一致**が必要です。プロファイルが見つからない場合、アプリは実行を止めます。
+
+## fork 元とクレジット
+
+このリポジトリの **GitHub 上の直接の fork 元は [osamaassolimany-ui/TimerRoot](https://github.com/osamaassolimany-ui/TimerRoot)** です。初期の Android アプリ実装は [kpgc10kai の最初のコミット](https://github.com/ryuya0124/TimerRoot/commit/c15112ad55e6425be549d5959acd8c7e40d05344) に由来します。その後の機能や端末対応には [Chillet's Laboratory](https://github.com/MVN123123123123123/chillets-laboratory) の成果を取り込んでいます。
+
+脆弱性利用コードの元は [YuKongA/CVE-2026-98260](https://github.com/YuKongA/CVE-2026-98260) です。プロファイル機構や一部のプロファイルは [rikumi/TimerRoot](https://github.com/rikumi/TimerRoot) に由来します。root マネージャーは [KernelSU](https://github.com/tiann/KernelSU) と [KernelSU-Next](https://github.com/rifsxd/KernelSU-Next)、実行環境は [Shizuku](https://github.com/RikkaApps/Shizuku) の各プロジェクトによるものです。その他の協力者と個別の端末対応の出典は[詳細なクレジット](docs/contributions.md)に記載しています。
+
+アプリ部分のライセンスは [MIT](LICENSE) です。含まれる他プロジェクトのコードには、それぞれのライセンスが適用されます。

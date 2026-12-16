@@ -409,6 +409,9 @@ public class MainActivity extends ComponentActivity {
                     case "check-updates": checkForUpdates(); break;
                     case "releases": openReleases(); break;
                     case "issues": openNewIssue(); break;
+                    case "fork-source": openCreditUrl("https://github.com/osamaassolimany-ui/TimerRoot"); break;
+                    case "initial-source": openCreditUrl("https://github.com/ryuya0124/TimerRoot/commit/c15112ad55e6425be549d5959acd8c7e40d05344"); break;
+                    case "chillets-source": openCreditUrl("https://github.com/MVN123123123123123/chillets-laboratory"); break;
                     default:
                         if (key.startsWith("restore:")) {
                             String id = key.substring("restore:".length());
@@ -1064,11 +1067,11 @@ public class MainActivity extends ComponentActivity {
         addRow(info, "PACKAGE", getPackageName(), true);
         body.addView(info);
         body.addView(spacer(12));
-        body.addView(hintCard("Project's owner: MVN123123123123123 (github) or ddiieeddii (XDA), phobochienxu (discord)"));
+        body.addView(hintCard("GitHub fork source: osamaassolimany-ui/TimerRoot"));
         body.addView(spacer(12));
-        body.addView(hintCard("Project's co-owner: Chillet, on the Palpagos Islands"));
+        body.addView(hintCard("Initial Android app: kpgc10kai. Later features and device ports: Chillet's Laboratory (MVN123123123123123, ddiieeddii, phobochienxu, Chillet and Niko)."));
         body.addView(spacer(12));
-        body.addView(hintCard("Project's maintainer: Niko, on the desolated world "));
+        body.addView(compactButton("Open fork source", v -> openCreditUrl("https://github.com/osamaassolimany-ui/TimerRoot")));
 
         addSection(body, "Links");
         LinearLayout links = paddedCard();
@@ -5406,6 +5409,15 @@ public class MainActivity extends ComponentActivity {
                             + "/issues/new")));
         } catch (Throwable t) {
             addLog("could not open the issue tracker: " + t);
+            toast("No browser available");
+        }
+    }
+
+    private void openCreditUrl(String url) {
+        try {
+            startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
+        } catch (Throwable t) {
+            addLog("could not open project credit: " + t);
             toast("No browser available");
         }
     }

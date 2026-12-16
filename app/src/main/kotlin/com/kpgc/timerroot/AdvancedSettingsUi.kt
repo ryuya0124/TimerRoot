@@ -362,11 +362,26 @@ object AdvancedSettingsUi {
                     }
                 }
                 section(w("Credits", "クレジット", "제작진", "致谢", "致謝"), locale) {
-                    Text(w("Original TimerRoot: MVN123123123123123, ddiieeddii, phobochienxu, Chillet and Niko. KernelSU and Shizuku belong to their respective projects.",
-                        "元の TimerRoot: MVN123123123123123、ddiieeddii、phobochienxu、Chillet、Niko。KernelSU と Shizuku は各プロジェクトに帰属します。",
-                        "원본 TimerRoot: MVN123123123123123, ddiieeddii, phobochienxu, Chillet, Niko. KernelSU와 Shizuku는 각 프로젝트에 속합니다.",
-                        "原版 TimerRoot：MVN123123123123123、ddiieeddii、phobochienxu、Chillet、Niko。KernelSU 和 Shizuku 归各自项目所有。",
-                        "原版 TimerRoot：MVN123123123123123、ddiieeddii、phobochienxu、Chillet、Niko。KernelSU 與 Shizuku 歸各自專案所有。").inLocale(locale))
+                    Text(w("Direct GitHub fork source", "GitHub 上の直接の fork 元", "GitHub의 직접 포크 원본", "GitHub 直接分叉来源", "GitHub 直接分支來源").inLocale(locale),
+                        style = MaterialTheme.typography.labelLarge)
+                    Text("osamaassolimany-ui/TimerRoot", style = MaterialTheme.typography.titleMedium)
+                    action(w("Open fork source", "fork 元を開く", "포크 원본 열기", "打开分叉来源", "開啟分支來源"), locale) { act("fork-source") }
+                    HorizontalDivider()
+                    Text(w("Initial Android app: kpgc10kai. Later features and device ports: Chillet's Laboratory, with MVN123123123123123, ddiieeddii, phobochienxu, Chillet and Niko.",
+                        "初期の Android アプリ: kpgc10kai。後の機能・端末対応: Chillet's Laboratory（MVN123123123123123、ddiieeddii、phobochienxu、Chillet、Niko）。",
+                        "초기 Android 앱: kpgc10kai. 이후 기능과 기기 포트: Chillet's Laboratory (MVN123123123123123, ddiieeddii, phobochienxu, Chillet, Niko).",
+                        "初始 Android 应用：kpgc10kai。后续功能和设备适配：Chillet's Laboratory（MVN123123123123123、ddiieeddii、phobochienxu、Chillet、Niko）。",
+                        "初始 Android 應用程式：kpgc10kai。後續功能與裝置移植：Chillet's Laboratory（MVN123123123123123、ddiieeddii、phobochienxu、Chillet、Niko）。").inLocale(locale))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        action(w("First commit", "最初のコミット", "첫 커밋", "首个提交", "最初提交"), locale) { act("initial-source") }
+                        action(w("Chillet's Lab", "Chillet's Lab", "Chillet's Lab", "Chillet's Lab", "Chillet's Lab"), locale) { act("chillets-source") }
+                    }
+                    HorizontalDivider()
+                    note(w("Exploit: YuKongA. Profiles: rikumi. KernelSU and Shizuku belong to their respective projects.",
+                        "脆弱性利用コード: YuKongA。プロファイル: rikumi。KernelSU と Shizuku は各プロジェクトに帰属します。",
+                        "익스플로잇: YuKongA. 프로필: rikumi. KernelSU와 Shizuku는 각 프로젝트에 속합니다.",
+                        "漏洞利用代码：YuKongA。配置：rikumi。KernelSU 和 Shizuku 归各自项目所有。",
+                        "漏洞利用程式：YuKongA。設定檔：rikumi。KernelSU 與 Shizuku 歸各自專案所有。"), locale)
                 }
             }
         }

@@ -1,6 +1,6 @@
 # Contributions and credits
 
-Chillet's Laboratory builds on a part of other people's exploit research, root managers, Shizuku
+Galaxy TimerRoot builds on other people's exploit research, root managers, Shizuku
 plumbing and vendor-specific kernel ports. This page lists every project this
 repository took code, constants or a design from. None of the target-specific
 ports below are vendored: their code is not in this tree, and they are credited
@@ -11,6 +11,8 @@ were re-derived here.
 
 | Project | License | Used for |
 |---|---|---|
+| [osamaassolimany-ui/TimerRoot](https://github.com/osamaassolimany-ui/TimerRoot) | MIT | Direct GitHub fork parent of this repository. |
+| [Chillet's Laboratory](https://github.com/MVN123123123123123/chillets-laboratory) | MIT | App features and device ports integrated after the original TimerRoot app. |
 | [YuKongA/CVE-2026-98260](https://github.com/YuKongA/CVE-2026-98260) | MIT | The exploit itself, including the trigger, spray, erase/reap primitive and the `target`/`shell`/`fake` modes. |
 | [V4bel/InfinityCore](https://github.com/V4bel/InfinityCore) | — | Public vulnerability discovery and analysis of CVE-2026-98260. |
 | [RikkaApps/Shizuku](https://github.com/RikkaApps/Shizuku) | Apache-2.0 | The shell-domain execution environment the exploit runs in. |
@@ -20,7 +22,7 @@ were re-derived here.
 | [rifsxd/KernelSU-Next](https://github.com/rifsxd/KernelSU-Next) | GPL-2.0 | Supported generic late-load manager. |
 | [SukiSU-Ultra/SukiSU-Ultra](https://github.com/SukiSU-Ultra/SukiSU-Ultra) | GPL-2.0 | Supported generic late-load manager. |
 | [rikumi/TimerRoot](https://github.com/rikumi/TimerRoot) | — | The HOCON conf-driven profile mechanism, runtime conf selection (release, page size and dirty-device identity checks), and the vendor profiles under `conf/` that were ported from it. |
-| [kpgc10kai/TimerRoot](https://github.com/kpgc10kai/TimerRoot) | — | Original repository this fork is based on. |
+| [kpgc10kai's initial TimerRoot commit](https://github.com/ryuya0124/TimerRoot/commit/c15112ad55e6425be549d5959acd8c7e40d05344) | MIT | Initial Android app implementation retained in this repository's history. |
 | [jonrazta89/SamTimer](https://github.com/jonrazta89/SamTimer) | — | Samsung Galaxy S24 / S26 Ultra constants (DEFEX, KDP and ksud layout) used as the basis of `conf/samsung/samsung-s26u-6.1.162.conf`. |
 
 The exploit lineage also includes **woshigenm** and the other public 98260
