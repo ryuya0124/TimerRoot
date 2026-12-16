@@ -264,10 +264,13 @@ executable segment's tail at `0x113aa8` for its temporary hook payload; PC
 minus that address is `0xe4`, exactly the payload's `openat` syscall
 instruction in the locally assembled `libcxx.S`. The original file bytes at
 the corresponding offset `0x10fb8c` are zero. DFRoot had loaded its module
-about 1.4 seconds earlier. This strongly suggests `init` executed the hook
-while its page-cache payload was being restored or invalidated. The precise
-interleaving is unproven; the setuid check yielded no UID/EUID result and
-must not be called a success or its direct cause.
+about 1.4 seconds earlier. These facts place the crash PC inside DFRoot's
+temporary hook region; they do not show which bytes were mapped there when
+the signal occurred, whether DFRoot cleanup had begun, or whether this
+experiment contributed to the reboot. The user's repeated ordinary DFRoot
+runs have been stable. Do not attribute this single reboot to DFRoot or the
+setuid check without additional evidence. The setuid check yielded no
+UID/EUID result and must not be called a success.
 
 The shell's `CapBnd` was `00000000008000c0`, which excludes `CAP_SYS_MODULE`
 (bit 16). Even a successful setuid transition would therefore not by itself
