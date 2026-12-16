@@ -131,6 +131,8 @@ public class MainActivity extends ComponentActivity {
     private final AtomicBoolean prepareInProgress = new AtomicBoolean();
     private final AtomicBoolean susfsActivationInProgress = new AtomicBoolean();
     private final AtomicBoolean susfsAutoAttempted = new AtomicBoolean();
+    private final AtomicBoolean susfsCheckInProgress = new AtomicBoolean();
+    private final Object susfsStateLock = new Object();
     private volatile String rootRunStage = "";
     private boolean downloading;
     private boolean autoRefreshRunning;
@@ -378,6 +380,17 @@ public class MainActivity extends ComponentActivity {
             }
             @Override public void checkSusfs() { checkSusfsStatus(); }
             @Override public void activateSusfs() { MainActivity.this.activateSusfs(); }
+            @Override public void openManager() {
+                Intent intent = getPackageManager().getLaunchIntentForPackage(
+                        AutoRoot.s948qManager(MainActivity.this));
+                if (intent != null) startActivity(intent);
+                else toast(AdvancedSettingsUi.localize(MainActivity.this,
+                        "Install the selected KernelSU manager first",
+                        "選択中の KernelSU マネージャーを先にインストールしてください",
+                        "선택한 KernelSU 관리자를 먼저 설치하세요",
+                        "请先安装所选的 KernelSU 管理器",
+                        "請先安裝所選的 KernelSU 管理器"));
+            }
             @Override public void reboot() { MainActivity.this.reboot(); }
             @Override public void advanced() {
                 // Advanced settings now live in the Kotlin Material 3 screen.
@@ -2292,6 +2305,7 @@ public class MainActivity extends ComponentActivity {
         updateUpdateUi();
         maybeAutoCheckUpdates();
         refreshDetails();
+        if (SusfsSupport.supported() && service != null) checkSusfsStatus();
         // A boot failure is recorded with no UI to show it on, so the prompt it
         // arms is picked up here as well as at launch. A no-op unless a run
         // since the last time actually armed one.
@@ -2393,6 +2407,8 @@ public class MainActivity extends ComponentActivity {
                 managerSummary(GalaxyBackendPolicy.inspect(this,
                         GalaxyBackendPolicy.OFFICIAL)),
                 AutoRoot.susfsEnabled(this), susfsChecked, susfsActive,
+                susfsCheckInProgress.get(), susfsActivationInProgress.get(),
+                "active".equals(ksu),
                 rootRunInProgress.get(), prepareInProgress.get(), rootRunStage,
                 runStatus.getPhase().name(), runStatus.getReason(),
                 detailMode.getText().toString(), detailModel.getText().toString(),
@@ -2411,24 +2427,31 @@ public class MainActivity extends ComponentActivity {
     }
 
     private void checkSusfsStatus() {
-        if (!SusfsSupport.supported()) return;
+        if (!SusfsSupport.supported() || service == null
+                || susfsActivationInProgress.get()
+                || !susfsCheckInProgress.compareAndSet(false, true)) return;
+        IUserService currentService = service;
+        ui.post(this::publishGalaxyUi);
         new Thread(() -> {
-            try {
-                susfsActive = SusfsSupport.readActive(this, service);
-                susfsChecked = true;
-            } catch (Throwable t) {
-                susfsActive = false;
-                susfsChecked = false;
-                addLog("SusFS status unavailable: " + t.getMessage());
+            synchronized (susfsStateLock) {
+                try {
+                    susfsActive = SusfsSupport.readActive(this, currentService);
+                    susfsChecked = true;
+                } catch (Throwable t) {
+                    susfsActive = false;
+                    susfsChecked = false;
+                    addLog("SusFS status unavailable: " + t.getMessage());
+                }
             }
+            susfsCheckInProgress.set(false);
             ui.post(this::publishGalaxyUi);
         }).start();
     }
 
     private void activateSusfs() {
-        if (!AutoRoot.susfsEnabled(this) || !SusfsSupport.supported()
-                || !susfsChecked
-                || susfsActive) return;
+        if (!SusfsSupport.supported() || service == null || !suGranted
+                || rootRunInProgress.get() || susfsCheckInProgress.get()
+                || !susfsChecked || susfsActive) return;
         startSusfsActivation(false);
     }
 
@@ -2446,18 +2469,23 @@ public class MainActivity extends ComponentActivity {
         if (!susfsActivationInProgress.compareAndSet(false, true)) return;
         if (automatic) susfsAutoAttempted.set(true);
         IUserService currentService = service;
+        ui.post(this::publishGalaxyUi);
         new Thread(() -> {
             try {
-                if (!SusfsSupport.readActive(this, currentService)) {
-                    addLog(SusfsSupport.activate(this, currentService));
+                synchronized (susfsStateLock) {
+                    if (!SusfsSupport.readActive(this, currentService)) {
+                        addLog(SusfsSupport.activate(this, currentService));
+                    }
+                    susfsActive = true;
+                    susfsChecked = true;
                 }
-                susfsActive = true;
-                susfsChecked = true;
             } catch (Throwable t) {
                 addLog("SusFS activation needs attention: " + t.getMessage());
                 try {
-                    susfsActive = SusfsSupport.readActive(this, currentService);
-                    susfsChecked = true;
+                    synchronized (susfsStateLock) {
+                        susfsActive = SusfsSupport.readActive(this, currentService);
+                        susfsChecked = true;
+                    }
                 } catch (Throwable ignored) {
                     susfsActive = false;
                     susfsChecked = false;
@@ -3451,15 +3479,17 @@ public class MainActivity extends ComponentActivity {
                 rootRunStage = "";
                 ui.post(() -> {
                     publishGalaxyUi();
-                    if (rootOpen && AutoRoot.susfsEnabled(this)
-                            && SusfsSupport.supported()) {
-                        refreshDetails();
-                        ui.postDelayed(() -> {
-                            if (!isDestroyed() && !susfsActive) refreshDetails();
-                        }, 5_000);
-                        ui.postDelayed(() -> {
-                            if (!isDestroyed() && !susfsActive) refreshDetails();
-                        }, 15_000);
+                    if (rootOpen && SusfsSupport.supported()) {
+                        checkSusfsStatus();
+                        if (AutoRoot.susfsEnabled(this)) {
+                            refreshDetails();
+                            ui.postDelayed(() -> {
+                                if (!isDestroyed() && !susfsActive) refreshDetails();
+                            }, 5_000);
+                            ui.postDelayed(() -> {
+                                if (!isDestroyed() && !susfsActive) refreshDetails();
+                            }, 15_000);
+                        }
                     }
                 });
             }

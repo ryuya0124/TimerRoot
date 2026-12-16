@@ -80,6 +80,7 @@ object GalaxyHomeUi {
         fun susfs(enabled: Boolean)
         fun checkSusfs()
         fun activateSusfs()
+        fun openManager()
         fun reboot()
         fun advanced()
         fun advancedAction(key: String, enabled: Boolean)
@@ -102,6 +103,9 @@ object GalaxyHomeUi {
         val susfsEnabled: Boolean = true,
         val susfsChecked: Boolean = false,
         val susfsActive: Boolean = false,
+        val susfsChecking: Boolean = false,
+        val susfsActivating: Boolean = false,
+        val ksuActive: Boolean = false,
         val runInProgress: Boolean = false,
         val prepareInProgress: Boolean = false,
         val runStage: String = "",
@@ -145,6 +149,9 @@ object GalaxyHomeUi {
         susfsEnabled: Boolean,
         susfsChecked: Boolean,
         susfsActive: Boolean,
+        susfsChecking: Boolean,
+        susfsActivating: Boolean,
+        ksuActive: Boolean,
         runInProgress: Boolean,
         prepareInProgress: Boolean,
         runStage: String,
@@ -167,7 +174,8 @@ object GalaxyHomeUi {
         snapshot = Snapshot(title, subtitle, log.takeLast(8_000), log.length > 8_000, samsung,
             connected, profileReady, buildPending, autoRoot, galaxyBackend,
             managerPackage, nextSummary, officialSummary, susfsEnabled,
-            susfsChecked, susfsActive, runInProgress, prepareInProgress,
+            susfsChecked, susfsActive, susfsChecking, susfsActivating, ksuActive,
+            runInProgress, prepareInProgress,
             runStage, runPhase, runReason, deviceMode, deviceModel, deviceKernel,
             deviceProfile, deviceKsud, deviceKsu, deviceSelinux, deviceSeccomp,
             rootAvailable, backupStatus, backupListJson, profileCatalogJson, updateStatus)
@@ -621,22 +629,48 @@ object GalaxyHomeUi {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text("SUSFS", style = MaterialTheme.typography.titleMedium)
-                            Text(tr("root 成功後に有効化", "Activate after root succeeds"),
+                            Text(tr("root 成功後に自動有効化", "Automatically enable after root"),
                                 style = MaterialTheme.typography.bodySmall)
                         }
                         Switch(checked = s.susfsEnabled, onCheckedChange = actions::susfs)
                     }
                     Text(if (s.susfsActive) tr("この起動中は有効", "Active for this boot")
+                        else if (s.susfsActivating) tr("有効化中…", "Enabling…")
+                        else if (s.susfsChecking) tr("状態を確認中…", "Checking status…")
                         else if (s.susfsChecked) tr("未有効", "Inactive")
                         else tr("状態を確認してください", "Check the current status"),
                         style = MaterialTheme.typography.bodyMedium)
+                    if (s.susfsActivating) LinearProgressIndicator(Modifier.fillMaxWidth())
+                    if (!s.susfsActive && !s.ksuActive) {
+                        Text(tr("先に一時 root を実行してください。", "Run temporary root first."),
+                            style = MaterialTheme.typography.bodySmall)
+                    } else if (!s.susfsActive && !s.connected) {
+                        Text(tr("root 操作には Shizuku の接続が必要です。",
+                            "Connect Shizuku to use root actions."),
+                            style = MaterialTheme.typography.bodySmall)
+                    } else if (!s.susfsActive && !s.rootAvailable) {
+                        Text(tr("KernelSU マネージャーで Shell（Shizuku 経由）の Superuser 権限を許可してください。",
+                            "Grant Shell (via Shizuku) Superuser access in the KernelSU manager."),
+                            style = MaterialTheme.typography.bodySmall)
+                        TextButton(onClick = actions::openManager) {
+                            Text(tr("KernelSU マネージャーを開く", "Open KernelSU manager"))
+                        }
+                    } else if (!s.susfsActive && !s.susfsEnabled) {
+                        Text(tr("自動有効化はオフです。手動で有効化できます。",
+                            "Automatic activation is off; manual activation is available."),
+                            style = MaterialTheme.typography.bodySmall)
+                    }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        TextButton(onClick = actions::checkSusfs) {
+                        TextButton(onClick = actions::checkSusfs,
+                            enabled = s.connected && !s.susfsChecking && !s.susfsActivating) {
                             Text(tr("状態確認", "Check status"))
                         }
                         FilledTonalButton(onClick = actions::activateSusfs,
-                            enabled = s.susfsEnabled && s.susfsChecked && !s.susfsActive) {
-                            Text(tr("有効化", "Activate"))
+                            enabled = s.susfsChecked && !s.susfsActive &&
+                                !s.susfsChecking && !s.susfsActivating &&
+                                s.ksuActive && s.connected && s.rootAvailable &&
+                                !s.runInProgress) {
+                            Text(tr("今すぐ有効化", "Activate now"))
                         }
                     }
                 }
@@ -772,6 +806,16 @@ object GalaxyHomeUi {
         "Root manager" to "루트 관리자", "Not installed" to "설치되지 않음",
         "compatible" to "호환", "unsupported version" to "지원되지 않는 버전",
         "Activate after root succeeds" to "루트 성공 후 활성화",
+        "Automatically enable after root" to "루트 성공 후 자동 활성화",
+        "Enabling…" to "활성화 중…", "Checking status…" to "상태 확인 중…",
+        "Run temporary root first." to "먼저 임시 루트를 실행하세요.",
+        "Connect Shizuku to use root actions." to "루트 작업을 사용하려면 Shizuku를 연결하세요.",
+        "Grant Shell (via Shizuku) Superuser access in the KernelSU manager." to
+            "KernelSU 관리자에서 Shell(Shizuku 경유)에 Superuser 권한을 허용하세요.",
+        "Open KernelSU manager" to "KernelSU 관리자 열기",
+        "Automatic activation is off; manual activation is available." to
+            "자동 활성화가 꺼져 있습니다. 수동으로 활성화할 수 있습니다.",
+        "Activate now" to "지금 활성화",
         "Active for this boot" to "이번 부팅에서 활성화됨", "Inactive" to "비활성",
         "Check the current status" to "현재 상태를 확인하세요", "Check status" to "상태 확인",
         "Activate" to "활성화", "A full device reboot is required before switching managers." to
@@ -854,6 +898,16 @@ object GalaxyHomeUi {
         "Root manager" to "Root 管理器", "Not installed" to "未安装",
         "compatible" to "兼容", "unsupported version" to "不支持的版本",
         "Activate after root succeeds" to "Root 成功后启用",
+        "Automatically enable after root" to "获得 Root 后自动启用",
+        "Enabling…" to "正在启用…", "Checking status…" to "正在检查状态…",
+        "Run temporary root first." to "请先运行临时 Root。",
+        "Connect Shizuku to use root actions." to "请连接 Shizuku 以使用 Root 功能。",
+        "Grant Shell (via Shizuku) Superuser access in the KernelSU manager." to
+            "请在 KernelSU 管理器中授予 Shell（通过 Shizuku）Superuser 权限。",
+        "Open KernelSU manager" to "打开 KernelSU 管理器",
+        "Automatic activation is off; manual activation is available." to
+            "自动启用已关闭，仍可手动启用。",
+        "Activate now" to "立即启用",
         "Active for this boot" to "本次启动中已启用", "Inactive" to "未启用",
         "Check the current status" to "请检查当前状态", "Check status" to "检查状态",
         "Activate" to "启用", "A full device reboot is required before switching managers." to
@@ -936,6 +990,16 @@ object GalaxyHomeUi {
         "Root manager" to "Root 管理器", "Not installed" to "未安裝",
         "compatible" to "相容", "unsupported version" to "不支援的版本",
         "Activate after root succeeds" to "Root 成功後啟用",
+        "Automatically enable after root" to "取得 Root 後自動啟用",
+        "Enabling…" to "正在啟用…", "Checking status…" to "正在檢查狀態…",
+        "Run temporary root first." to "請先執行暫時 Root。",
+        "Connect Shizuku to use root actions." to "請連接 Shizuku 以使用 Root 功能。",
+        "Grant Shell (via Shizuku) Superuser access in the KernelSU manager." to
+            "請在 KernelSU 管理器中授予 Shell（透過 Shizuku）Superuser 權限。",
+        "Open KernelSU manager" to "開啟 KernelSU 管理器",
+        "Automatic activation is off; manual activation is available." to
+            "自動啟用已關閉，仍可手動啟用。",
+        "Activate now" to "立即啟用",
         "Active for this boot" to "本次啟動中已啟用", "Inactive" to "未啟用",
         "Check the current status" to "請檢查目前狀態", "Check status" to "檢查狀態",
         "Activate" to "啟用", "A full device reboot is required before switching managers." to
