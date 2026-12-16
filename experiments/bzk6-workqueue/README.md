@@ -1,5 +1,8 @@
 # BZK6 workqueue experiment
 
+For a source-level comparison of DFRoot and Galaxy TimerRoot variants after
+UID 0, see [POST_UID0_COMPARISON.md](POST_UID0_COMPARISON.md).
+
 This is an isolated native experiment for `SM-S948Q` build
 `S948QOPS1BZK6`. Its binary is packaged in the APK, but BZK6 execution is
 blocked in the installed app after a worklist race panic. The packaged native
