@@ -77,6 +77,12 @@ more queue activity during the app run, but does not establish whether the
 app wrapper, the different module, or ordinary background work caused it.
 The unchanged insertion algorithm is the demonstrated common risk.
 
+The BZK6 experiment now rejects a pool unless **all** workers are idle at
+both snapshots. It would have refused the preserved 5/4 app-run state and
+accepted the retained 7/7 manual-attempt state. This is a bounded preflight
+correction based on observed conditions, not a solution to a producer that
+queues immediately after the final snapshot. The app gate remains closed.
+
 The app waits for `KERNELSU_PROOF_VALIDATED` before returning success from
 `runBzk6()`. SusFS activation is later in `MainActivity`. Since the marker
 is absent, the preserved app log does not support attributing the panic to

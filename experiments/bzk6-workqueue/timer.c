@@ -4224,6 +4224,10 @@ int main(int argc, char **argv)
                 if (user_pipe_read_full(pf[0], (unsigned char *)mark,
                                         pool, kb, 0x80) != 0x80)
                     park_forever("umh pool page read failed");
+            /* The app's panic run saw 5 workers / 4 idle here, while a
+             * retained manual attempt saw 7 / 7.  Refuse a pool with any
+             * active worker.  This reduces exposure but does not lock out
+             * a producer that arrives after the snapshot. */
                 wl_next = *(unsigned long long *)(kb + POOL_WORKLIST_OFF);
                 wl_prev =
                     *(unsigned long long *)(kb + POOL_WORKLIST_OFF + 8);
@@ -4231,7 +4235,7 @@ int main(int argc, char **argv)
                 ni = *(unsigned int *)(kb + 0x3c);
                 if (wl_next == pool + POOL_WORKLIST_OFF &&
                     wl_prev == pool + POOL_WORKLIST_OFF &&
-                    nw > 0 && ni > 0 && ni <= nw)
+                    nw > 0 && ni == nw)
                     break;
                 logf("[+] umh pool busy t=%d next=%#llx prev=%#llx "
                      "workers=%u idle=%u\n", t, wl_next, wl_prev, nw, ni);
@@ -4241,7 +4245,7 @@ int main(int argc, char **argv)
                  wl_next, wl_prev, nw, ni);
             if (wl_next != pool + POOL_WORKLIST_OFF ||
                 wl_prev != pool + POOL_WORKLIST_OFF ||
-                nw == 0 || ni == 0 || ni > nw)
+                nw == 0 || ni != nw)
                 park_forever("umh pool busy");
 
             /*
@@ -4273,8 +4277,7 @@ int main(int argc, char **argv)
                 *(unsigned long long *)(kb + POOL_WORKLIST_OFF + 8) !=
                     pool + POOL_WORKLIST_OFF ||
                 *(unsigned int *)(kb + 0x38) == 0 ||
-                *(unsigned int *)(kb + 0x3c) == 0 ||
-                *(unsigned int *)(kb + 0x3c) >
+                *(unsigned int *)(kb + 0x3c) !=
                     *(unsigned int *)(kb + 0x38))
                 park_forever("umh pool changed before insertion");
 
