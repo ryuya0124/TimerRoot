@@ -1,0 +1,38 @@
+[    0.000000][    T0] Booting Linux on physical CPU 0x0000000000 [0x000f0510]
+[    0.000000][    T0] Linux version 6.12.69-android16-6-p342046c-abogkiS948QOPS1BZK6-4k (kleaf@build-host) (Android (14043575, +pgo, +bolt, +lto, +mlgo, based on r536225) clang version 19.0.1 (https://android.googlesource.com/toolchain/llvm-project b3a530ec6537146650e42be89f1089e9a3588460), LLD 19.0.1) #1 SMP PREEMPT Thu Nov 12 05:54:37 UTC 2026
+[    0.000000][    T0] KASLR enabled
+[    0.000000][    T0] random: crng init done
+[    0.000000][    T0] Machine model: linux,dummy-virt
+[    0.000000][    T0] KVM is not available. Ignoring kvm-arm.mode
+[    0.000000][    T0] earlycon: pl11 at MMIO 0x0000000009000000 (options '')
+[    0.000000][    T0] printk: legacy bootconsole [pl11] enabled
+[    0.000000][    T0] efi: UEFI not found.
+[    0.000000][    T0] Internal error: Oops - Undefined instruction: 0000000002000000 [#1] PREEMPT SMP
+[    0.000000][    T0] Modules linked in:
+[    0.000000][    T0] CPU: 0 UID: 0 PID: 0 Comm: swapper Not tainted 6.12.69-android16-6-p342046c-abogkiS948QOPS1BZK6-4k #1 7e36ae6c6a879da4e68b48499313696f515eeff4
+[    0.000000][    T0] Hardware name: linux,dummy-virt (DT)
+[    0.000000][    T0] pstate: 604000c5 (nZCv daIF +PAN -UAO -TCO -DIT -SSBS BTYPE=--)
+[    0.000000][    T0] pc : back+0x0/0x30
+[    0.000000][    T0] lr : rkp_robuffer_init+0x40/0x68
+[    0.000000][    T0] sp : ffffffe00f8f3de0
+[    0.000000][    T0] x29: ffffffe00f8f3e20 x28: 0000000000000000 x27: 0000000000000000
+[    0.000000][    T0] x26: 0000000000000000 x25: 0000000000000000 x24: 0000000000000000
+[    0.000000][    T0] x23: 0000000000000000 x22: 0000000000000000 x21: ffffffe00ec7b000
+[    0.000000][    T0] x20: ffffffe00ecda010 x19: ffffffe00ecda008 x18: ffffffe00f90ca40
+[    0.000000][    T0] x17: 00000000a108fe13 x16: 00000000a108fe13 x15: 0000000000000004
+[    0.000000][    T0] x14: 0000000000000000 x13: 00000000000ffff0 x12: 0000000000000030
+[    0.000000][    T0] x11: 0000000000000000 x10: 0000000000000018 x9 : ffffffe00fb90000
+[    0.000000][    T0] x8 : ffffff8100000000 x7 : 7f7f7f7f7f7f7f7f x6 : 3800feff06fefeff
+[    0.000000][    T0] x5 : 0000000000000000 x4 : 0000000000000000 x3 : ffffffe00ecda010
+[    0.000000][    T0] x2 : ffffffe00ecda008 x1 : 0000000000000002 x0 : 00000000c300c001
+[    0.000000][    T0] Call trace:
+[    0.000000][    T0]  back+0x0/0x30
+[    0.000000][    T0]  paging_init+0x10/0x2c
+[    0.000000][    T0]  setup_arch+0x148/0x230
+[    0.000000][    T0]  start_kernel+0x70/0x470
+[    0.000000][    T0]  __primary_switched+0x88/0x94
+[    0.000000][    T0] Code: a9bf03e1 a9bf0be3 a9bf13e5 a9bf1be7 (d4000003) 
+[    0.000000][    T0] ---[ end trace 0000000000000000 ]---
+[    0.000000][    T0] Kernel panic - not syncing: Oops - Undefined instruction: Fatal exception
+[    0.000000][    T0] Reboot failed -- System halted
+qemu-system-aarch64: terminating on signal 15 from pid 38702 (<unknown process>)

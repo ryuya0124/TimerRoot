@@ -1,5 +1,8 @@
 # SM-S948Q / BZK6 TimerRoot port
 
+The [QEMU check](s948q-bzk6-qemu.md) records where the unchanged factory
+kernel stops before TimerRoot can run in a virtual machine.
+
 This is a Galaxy-specific development branch based on
 [Chillet's Laboratory](https://github.com/MVN123123123123123/chillets-laboratory),
 itself a TimerRoot fork. The existing arrows/M08 branch is left as Git history.
