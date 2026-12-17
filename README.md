@@ -22,6 +22,14 @@ APK は **[リリース一覧](https://github.com/ryuya0124/TimerRoot/releases)*
 3. アプリのホーム画面で端末の状態を確認し、**「一時 root を開始」**を押します。必要な準備と対応確認は実行前に行われます。
 4. 成功後はホーム画面で KernelSU の状態を確認します。アプリから root 権限を使う機能には、マネージャーで Galaxy TimerRoot への Superuser 許可が必要です。
 
+### S26 Ultra以外のGalaxyで試す
+
+現在のAPKにはSamsung向けの機種・ファーム別プロファイルが85件入っています。[対応機種一覧](docs/supported-devices.md#samsung)で型番とビルドを確認してください。S26 Ultra `SM-S948Q / S948QOPS1BZK6` の実機確認済み経路はそのまま維持し、それ以外はプロファイルを使うSamsungモードで試行します。
+
+Samsungモードには [diabl0w/KernelSUのSamsung版](https://github.com/diabl0w/KernelSU)（マネージャーの版名が `samsung-v` で始まるもの）が必要です。通常版KernelSUやKernelSU-Nextは、この経路のマネージャーとしては選べません。Shizukuを接続してアプリの端末・プロファイル表示を確認すると、一致するプロファイルがない場合は実行前に止まります。
+
+一覧の「QEMUで検証」は、対応ファームのカーネルを仮想環境で検査した意味です。実機でのroot成功を示すものではありません。試行結果はログのZIPを書き出して共有できます。SUSFSの同梱モジュールは現在 `SM-S948Q / BZK6` 専用です。
+
 `SM-S948Q` / `S948QOPS1BZK6` では、SUSFS がオンの場合、root 成功後に自動有効化を試みます。Superuser 許可が後から使えるようになった場合も、アプリを開き直すと再確認します。SUSFS の状態はホーム画面で確認できます。
 
 SUSFS カードのスイッチは**自動有効化**の設定です。オフでも、root 成功後に「今すぐ有効化」から手動で読み込めます。すでに有効な場合、このボタンは押せません。root 操作の権限がない場合は、KernelSU マネージャーで Shizuku 経由の Shell に Superuser 権限を許可してください。
