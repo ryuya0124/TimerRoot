@@ -13,7 +13,7 @@ object GalaxyRunPreflight {
     fun prepare(context: Context, service: IUserService): Result {
         val galaxy = AutoRoot.isS948QBzk6()
         val selectedManager = AutoRoot.s948qManager(context)
-        service.setManagerPackage(selectedManager)
+        service.setManagerPackage(AutoRoot.s948qActualManager(context))
         if (galaxy) {
             if (!bzk6WorkqueueReady()) return Result(false,
                 "BZK6 PTY handoff is unavailable in this build.",

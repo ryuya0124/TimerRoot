@@ -22,6 +22,7 @@ PATH=/product/bin:/system/bin:/vendor/bin
 export PATH
 KO=/data/local/tmp/timer-dfroot-android16-6.12.ko
 MANAGER=/data/local/tmp/timer-bzk6-manager
+MANAGER_VARIANT=/data/local/tmp/timer-bzk6-manager-variant
 DFROOT=/data/user_de/0/df.root
 PREFS="$DFROOT/shared_prefs/dfroot.xml"
 PROOF=/data/local/tmp/root-proof.txt
@@ -48,10 +49,14 @@ test -x "$DFROOT/bootstrap" || fail 'DFRoot bootstrap missing'
 test -x "$DFROOT/ksud" || fail 'DFRoot daemon missing'
 test -r "$MANAGER" || fail 'TimerRoot manager selection missing'
 SELECTED=$(/system/bin/cat "$MANAGER") || fail 'cannot read TimerRoot manager'
-case "$SELECTED" in
+test -r "$MANAGER_VARIANT" || fail 'TimerRoot manager variant missing'
+BACKEND=$(/system/bin/cat "$MANAGER_VARIANT") || fail 'cannot read TimerRoot manager variant'
+case "$BACKEND" in
     com.rifsxd.ksunext)
+        test "$SELECTED" != me.weishu.kernelsu || fail 'Next manager selection mismatch'
         EXPECTED_DAEMON=fa15ff4226cf972396810f7d2d949c817b9dc459e2cf12793cc7a161c0f58c59 ;;
     me.weishu.kernelsu)
+        test "$SELECTED" = me.weishu.kernelsu || fail 'KernelSU manager selection mismatch'
         EXPECTED_DAEMON=ab76887f0e45cf68ed886897950493fad6a131693820eec55f6c58ebc355fe95 ;;
     *) fail 'unsupported manager for this BZK6 handoff' ;;
 esac

@@ -241,6 +241,13 @@ final class AutoRoot {
                 ? SAMSUNG_MANAGER_PACKAGE : S948Q_NEXT_MANAGER_PACKAGE;
     }
 
+    /** Keep the UI choice stable while passing the installed spoofed package to ksud. */
+    static String s948qActualManager(Context context) {
+        String selected = s948qManager(context);
+        GalaxyBackendPolicy.Status status = GalaxyBackendPolicy.inspect(context, selected);
+        return status.getCompatible() ? status.getPackageName() : selected;
+    }
+
     static void setS948qManager(Context context, String packageName) {
         if (!SAMSUNG_MANAGER_PACKAGE.equals(packageName)
                 && !S948Q_NEXT_MANAGER_PACKAGE.equals(packageName)) {

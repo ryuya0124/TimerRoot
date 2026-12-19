@@ -116,6 +116,8 @@ public class UserService extends IUserService.Stub {
     private static final String BZK6_DFROOT_SHA256 =
             "236b82afee477091542a6334ac79a635a1f46374ec447b763f6648998370ed1c";
     private static final String BZK6_MANAGER = "/data/local/tmp/timer-bzk6-manager";
+    private static final String BZK6_MANAGER_VARIANT =
+            "/data/local/tmp/timer-bzk6-manager-variant";
     private static final String BZK6_LOG = "/data/local/tmp/timer-bzk6-app.log";
     private static final String BZK6_KERNEL =
             "6.12.69-android16-6-p342046c-abogkiS948QOPS1BZK6-4k";
@@ -243,10 +245,23 @@ public class UserService extends IUserService.Stub {
         if (!AutoRoot.isS948QBzk6()) return;
         if (!AutoRoot.SAMSUNG_MANAGER_PACKAGE.equals(packageName)
                 && !AutoRoot.S948Q_NEXT_MANAGER_PACKAGE.equals(packageName)) {
-            throw new IllegalArgumentException("unsupported Galaxy manager");
+            android.content.Context context = serviceContext;
+            GalaxyBackendPolicy.Status next = context == null ? null
+                    : GalaxyBackendPolicy.inspect(context,
+                            AutoRoot.S948Q_NEXT_MANAGER_PACKAGE);
+            if (next == null || !next.getCompatible()
+                    || !packageName.equals(next.getPackageName())) {
+                throw new IllegalArgumentException("unsupported Galaxy manager");
+            }
         }
         managerPackage = packageName;
         Log.i(TAG, "Galaxy manager=" + packageName);
+    }
+
+    private static String selectedBackendPackage() {
+        return AutoRoot.SAMSUNG_MANAGER_PACKAGE.equals(managerPackage)
+                ? AutoRoot.SAMSUNG_MANAGER_PACKAGE
+                : AutoRoot.S948Q_NEXT_MANAGER_PACKAGE;
     }
 
     /**
@@ -263,7 +278,7 @@ public class UserService extends IUserService.Stub {
             if (conf.isFile()) {
                 Map<String, String> fields = readConfFields(conf);
                 if (!AutoRoot.isS948QBzk6()
-                        || managerPackage.equals(fields.get("samsung_package"))) {
+                        || selectedBackendPackage().equals(fields.get("samsung_package"))) {
                     return ProfileRules.isSamsungProfile(fields);
                 }
             }
@@ -709,11 +724,16 @@ public class UserService extends IUserService.Stub {
             return "KernelSU is active; reboot before changing the BZK6 backend";
         try {
             android.content.Context context = serviceContext;
-            if (context == null || context.getPackageManager()
-                    .getPackageInfo("df.root", 0).getLongVersionCode() != 410)
-                return "DFRoot 4.7-galaxy.3 is required for the BZK6 handoff";
+            if (context == null)
+                return "DFRoot package check unavailable";
+            long dfrootCode = context.getPackageManager()
+                    .getPackageInfo("df.root", 0).getLongVersionCode();
+            if (dfrootCode != 410 && dfrootCode != 412 && dfrootCode != 413)
+                return "A reviewed DFRoot build (410, 412 or 413) is required";
+            if (!managerPackage.equals(selectedBackendPackage()) && dfrootCode != 413)
+                return "Spoofed KernelSU-Next requires DFRoot 4.7-fork.6 (413)";
         } catch (Throwable t) {
-            return "DFRoot 4.7-galaxy.3 is required for the BZK6 handoff";
+            return "A reviewed DFRoot build (410, 412 or 413) is required";
         }
         try (ZipFile zf = new ZipFile(apkPath)) {
             ZipEntry binary = zf.getEntry("assets/bzk6/timer-bzk6-probe");
@@ -732,6 +752,13 @@ public class UserService extends IUserService.Stub {
             }
             Os.chmod(marker.getAbsolutePath(), 0644);
             Os.rename(marker.getAbsolutePath(), BZK6_MANAGER);
+            File variant = new File(BZK6_MANAGER_VARIANT + ".new");
+            try (FileOutputStream out = new FileOutputStream(variant)) {
+                out.write((selectedBackendPackage() + "\n")
+                        .getBytes(StandardCharsets.US_ASCII));
+            }
+            Os.chmod(variant.getAbsolutePath(), 0644);
+            Os.rename(variant.getAbsolutePath(), BZK6_MANAGER_VARIANT);
             return "installed BZK6 PTY handoff for " + managerPackage;
         } catch (Throwable t) {
             Log.e(TAG, "BZK6 preparation failed", t);
@@ -787,7 +814,7 @@ public class UserService extends IUserService.Stub {
         int version = Integer.parseInt(match.group(1));
         int flags = Integer.parseInt(match.group(2), 16);
         if ((flags & 5) != 5) return false;
-        return "com.rifsxd.ksunext".equals(managerPackage)
+        return AutoRoot.S948Q_NEXT_MANAGER_PACKAGE.equals(selectedBackendPackage())
                 ? version == 33763
                 : version == 32767 || version == 32772;
     }
@@ -824,6 +851,15 @@ public class UserService extends IUserService.Stub {
                 return "root shell failed: BZK6 manager selection changed after preparation";
         } catch (Throwable t) {
             return "root shell failed: BZK6 manager selection unavailable";
+        }
+        try (RandomAccessFile variant = new RandomAccessFile(BZK6_MANAGER_VARIANT, "r")) {
+            byte[] value = new byte[(int) Math.min(128, variant.length())];
+            variant.readFully(value);
+            if (!selectedBackendPackage().equals(
+                    new String(value, StandardCharsets.US_ASCII).trim()))
+                return "root shell failed: BZK6 manager variant changed after preparation";
+        } catch (Throwable t) {
+            return "root shell failed: BZK6 manager variant unavailable";
         }
         try {
             ProcessBuilder pb = new ProcessBuilder(BZK6_BIN, "umhptyksu");
@@ -1390,7 +1426,7 @@ public class UserService extends IUserService.Stub {
             if (problem == null) {
                 Map<String, String> fields = readConfFields(conf);
                 if (!AutoRoot.isS948QBzk6()
-                        || managerPackage.equals(fields.get("samsung_package"))) {
+                        || selectedBackendPackage().equals(fields.get("samsung_package"))) {
                     boolean pinSamsung = ProfileRules.isSamsungProfile(fields);
                     // Compare against the stored mode, not the pin-derived one.
                     logOverrideUse(conf, fields, release, pageSize,
@@ -1458,7 +1494,7 @@ public class UserService extends IUserService.Stub {
             for (File f : listConfFiles(dir)) {
                 Map<String, String> fields = readConfFields(f);
                 if (AutoRoot.isS948QBzk6() && samsung
-                        && !managerPackage.equals(fields.get("samsung_package"))) {
+                        && !selectedBackendPackage().equals(fields.get("samsung_package"))) {
                     continue;
                 }
                 int rank = ProfileRules.matchRank(fields, entry[1],

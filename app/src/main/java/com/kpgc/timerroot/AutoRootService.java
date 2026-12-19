@@ -1344,7 +1344,7 @@ public class AutoRootService extends Service {
                 // here: at boot, a "-maybe-dirty" kernel has nothing else to
                 // identify it by.
                 userService.setSamsungMode(AutoRoot.isSamsungMode(this));
-                userService.setManagerPackage(AutoRoot.s948qManager(this));
+                userService.setManagerPackage(AutoRoot.s948qActualManager(this));
                 userService.setProfileOverride(AutoRoot.profileOverride(this));
             } catch (Throwable t) {
                 log("setSamsungMode/setProfileOverride failed: " + t);

@@ -382,7 +382,7 @@ public class MainActivity extends ComponentActivity {
             @Override public void activateSusfs() { MainActivity.this.activateSusfs(); }
             @Override public void openManager() {
                 Intent intent = getPackageManager().getLaunchIntentForPackage(
-                        AutoRoot.s948qManager(MainActivity.this));
+                        AutoRoot.s948qActualManager(MainActivity.this));
                 if (intent != null) startActivity(intent);
                 else toast(AdvancedSettingsUi.localize(MainActivity.this,
                         "Install the selected KernelSU manager first",
@@ -3771,7 +3771,7 @@ public class MainActivity extends ComponentActivity {
         }
         try {
             service.setSamsungMode(AutoRoot.isSamsungMode(this));
-            service.setManagerPackage(AutoRoot.s948qManager(this));
+            service.setManagerPackage(AutoRoot.s948qActualManager(this));
             // The selection itself lives in the app's preferences; the shell
             // service cannot read them, so the pin travels beside the mode.
             service.setProfileOverride(AutoRoot.profileOverride(this));

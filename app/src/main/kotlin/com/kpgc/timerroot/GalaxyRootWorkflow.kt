@@ -14,7 +14,7 @@ object GalaxyRootWorkflow {
 
     @JvmStatic
     fun prepareManual(context: Context, service: IUserService, log: Consumer<String>): String {
-        service.setManagerPackage(AutoRoot.s948qManager(context))
+        service.setManagerPackage(AutoRoot.s948qActualManager(context))
         if (AutoRoot.isS948QBzk6()) {
             val staged = service.prepareBzk6(context.packageCodePath)
             log.accept(staged)
