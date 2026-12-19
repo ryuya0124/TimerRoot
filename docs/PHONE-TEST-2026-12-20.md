@@ -57,3 +57,9 @@ still not deterministic; the independent backend handoff succeeded on the
 second attempt. UAPI 5 and KernelSU standalone variants were verified in the
 earlier matrix only while DFRoot provided the bootstrap, so their new bundled
 backend path remains unverified on the device.
+
+Version 0.61.12 restores an explicit BZK6 module-disable choice. On the
+running phone, the new Recovery switch wrote `disable_modules=true` to
+TimerRoot's own device-protected preferences. Pressing Prepare preserved
+that value. The switch was then turned off and the preference read back as
+false. No modules were disabled and no additional exploit or reboot ran.

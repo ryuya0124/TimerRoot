@@ -324,6 +324,18 @@ object AdvancedSettingsUi {
                     }
                 }
                 section(w("Recovery", "復旧", "복구", "恢复", "復原"), locale) {
+                    if (AutoRoot.isS948QBzk6()) {
+                        toggle(w("Disable modules on root launch", "root 起動時にモジュールを無効化", "루트 시작 시 모듈 비활성화", "启动 Root 时禁用模块", "啟動 Root 時停用模組"),
+                            w("Add disable markers before KernelSU loads. The choice stays until you turn it off.",
+                                "KernelSU 読み込み前に disable マーカーを付けます。オフにするまで設定は残ります。",
+                                "KernelSU를 로드하기 전에 disable 표시를 추가합니다. 끌 때까지 설정이 유지됩니다.",
+                                "加载 KernelSU 前添加 disable 标记。设置将保持开启，直到手动关闭。",
+                                "載入 KernelSU 前加入 disable 標記。設定會保持啟用，直到手動關閉。"), locale,
+                            TimerBackendStaging.disableModulesOnLaunch(context)) {
+                            onAction("disable-modules-on-launch", it)
+                        }
+                        HorizontalDivider()
+                    }
                     note(w("Adds the disable marker to every KernelSU module. Reboot afterwards to unload running modules.",
                         "すべての KernelSU モジュールへ disable マーカーを付けます。稼働中のものを止めるには再起動してください。",
                         "모든 KernelSU 모듈에 disable 표시를 추가합니다. 실행 중인 모듈은 재부팅 후 중지됩니다.",

@@ -425,6 +425,15 @@ public class MainActivity extends ComponentActivity {
                     case "restart-android": confirmSoftRestart(); break;
                     case "reboot": reboot(); break;
                     case "recovery": confirmRecovery(); break;
+                    case "disable-modules-on-launch":
+                        if (!TimerBackendStaging.setDisableModulesOnLaunch(
+                                MainActivity.this, enabled)) {
+                            toast(AdvancedSettingsUi.localize(MainActivity.this,
+                                    "Could not save module setting", "モジュール設定を保存できませんでした",
+                                    "모듈 설정을 저장하지 못했습니다", "无法保存模块设置", "無法儲存模組設定"));
+                        }
+                        publishGalaxyUi();
+                        break;
                     case "boot-ui": applyBootUi(enabled); break;
                     case "boot-media": pickBootMedia(); break;
                     case "boot-preview": previewBootUi(); break;
