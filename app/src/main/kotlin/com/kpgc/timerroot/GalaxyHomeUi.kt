@@ -99,6 +99,7 @@ object GalaxyHomeUi {
         val galaxyBackend: Boolean = false,
         val managerPackage: String = GalaxyBackendPolicy.NEXT,
         val nextSummary: String = "",
+        val next5Summary: String = "",
         val officialSummary: String = "",
         val susfsEnabled: Boolean = true,
         val susfsChecked: Boolean = false,
@@ -145,6 +146,7 @@ object GalaxyHomeUi {
         galaxyBackend: Boolean,
         managerPackage: String,
         nextSummary: String,
+        next5Summary: String,
         officialSummary: String,
         susfsEnabled: Boolean,
         susfsChecked: Boolean,
@@ -173,7 +175,7 @@ object GalaxyHomeUi {
     ) {
         snapshot = Snapshot(title, subtitle, log.takeLast(8_000), log.length > 8_000, samsung,
             connected, profileReady, buildPending, autoRoot, galaxyBackend,
-            managerPackage, nextSummary, officialSummary, susfsEnabled,
+            managerPackage, nextSummary, next5Summary, officialSummary, susfsEnabled,
             susfsChecked, susfsActive, susfsChecking, susfsActivating, ksuActive,
             runInProgress, prepareInProgress,
             runStage, runPhase, runReason, deviceMode, deviceModel, deviceKernel,
@@ -486,6 +488,8 @@ object GalaxyHomeUi {
                     Text(tr("実行中", "Running"), style = MaterialTheme.typography.titleMedium)
                     LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                     Text(when (s.runStage) {
+                        "media_cache" -> tr("モジュール読込み前にメディアのSELinuxキャッシュを更新中。初回は約1分かかることがあります。",
+                            "Updating the media SELinux cache before modules load. The first run may take about a minute.")
                         "running" -> tr("カーネル処理を実行中。完了まで数分かかることがあります。",
                             "Running the kernel stage. This may take several minutes.")
                         "checking_result" -> tr("結果を確認中", "Checking the result")
@@ -613,9 +617,13 @@ object GalaxyHomeUi {
         if (s.galaxyBackend) {
             Text(tr("root マネージャー", "Root manager"),
                 style = MaterialTheme.typography.titleLarge)
-            ManagerChoice("KernelSU-Next", localizeManagerSummary(s.nextSummary, tr),
+            ManagerChoice("KernelSU-Next · UAPI 7", localizeManagerSummary(s.nextSummary, tr),
                 s.managerPackage == GalaxyBackendPolicy.NEXT) {
                 actions.manager(GalaxyBackendPolicy.NEXT)
+            }
+            ManagerChoice("KernelSU-Next · UAPI 5", localizeManagerSummary(s.next5Summary, tr),
+                s.managerPackage == GalaxyBackendPolicy.NEXT5) {
+                actions.manager(GalaxyBackendPolicy.NEXT5)
             }
             ManagerChoice("KernelSU", localizeManagerSummary(s.officialSummary, tr),
                 s.managerPackage == GalaxyBackendPolicy.OFFICIAL) {
@@ -793,6 +801,8 @@ object GalaxyHomeUi {
         "Preparing…" to "준비 중…", "Preparation complete" to "준비 완료",
         "Preparation failed. Check the log." to "준비에 실패했습니다. 로그를 확인하세요.",
         "Root is running" to "루트 실행 중",
+        "Updating the media SELinux cache before modules load. The first run may take about a minute." to
+            "모듈을 불러오기 전에 미디어 SELinux 캐시를 갱신합니다. 처음에는 약 1분 걸릴 수 있습니다.",
         "Installing and checking the binary and profile." to "바이너리와 프로필을 설치하고 확인 중입니다.",
         "Grant Shizuku access, then press Prepare again." to "Shizuku 권한을 허용한 뒤 준비를 다시 누르세요.",
         "Connecting to Shizuku…" to "Shizuku 연결 중…",
@@ -885,6 +895,8 @@ object GalaxyHomeUi {
         "Preparing…" to "准备中…", "Preparation complete" to "准备完成",
         "Preparation failed. Check the log." to "准备失败，请查看日志。",
         "Root is running" to "Root 正在运行",
+        "Updating the media SELinux cache before modules load. The first run may take about a minute." to
+            "正在加载模块前更新媒体 SELinux 缓存。首次可能需要约一分钟。",
         "Installing and checking the binary and profile." to "正在安装并检查程序和配置。",
         "Grant Shizuku access, then press Prepare again." to "授予 Shizuku 权限后再次点击准备。",
         "Connecting to Shizuku…" to "正在连接 Shizuku…",
@@ -977,6 +989,8 @@ object GalaxyHomeUi {
         "Preparing…" to "準備中…", "Preparation complete" to "準備完成",
         "Preparation failed. Check the log." to "準備失敗，請查看記錄。",
         "Root is running" to "Root 正在執行",
+        "Updating the media SELinux cache before modules load. The first run may take about a minute." to
+            "正在載入模組前更新媒體 SELinux 快取。首次可能需要約一分鐘。",
         "Installing and checking the binary and profile." to "正在安裝並檢查程式與設定。",
         "Grant Shizuku access, then press Prepare again." to "授予 Shizuku 權限後再次點選準備。",
         "Connecting to Shizuku…" to "正在連線 Shizuku…",

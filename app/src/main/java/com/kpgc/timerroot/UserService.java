@@ -104,9 +104,13 @@ public class UserService extends IUserService.Stub {
     /** Staged diabl0w/KernelSU ksud bundled in the APK for the Samsung chain. */
     private static final String SAMSUNG_ASSET = "assets/samsung/libksud.so";
     private static final String S948Q_NEXT_ASSET = "assets/samsung/libksud-next.so";
+    private static final String S948Q_NEXT_UAPI5_ASSET =
+            "assets/samsung/libksud-next-uapi5.so";
     private static final String S948Q_KSU_ASSET = "assets/samsung/libksud-kernelsu.so";
     private static final String S948Q_NEXT_SHA256 =
             "fa15ff4226cf972396810f7d2d949c817b9dc459e2cf12793cc7a161c0f58c59";
+    private static final String S948Q_NEXT_UAPI5_SHA256 =
+            "fd768d8165db2c4bc397c90c4ec8f017a1126f541434ecf8a2f4d329e4052dd3";
     private static final String S948Q_KSU_SHA256 =
             "ab76887f0e45cf68ed886897950493fad6a131693820eec55f6c58ebc355fe95";
     private static final String BZK6_BIN = "/data/local/tmp/timer-bzk6-probe";
@@ -114,7 +118,7 @@ public class UserService extends IUserService.Stub {
     private static final String BZK6_DFROOT_MODULE =
             "/data/local/tmp/timer-dfroot-android16-6.12.ko";
     private static final String BZK6_DFROOT_SHA256 =
-            "236b82afee477091542a6334ac79a635a1f46374ec447b763f6648998370ed1c";
+            "20943ea98f3999271fe1125048b06fc8bacd8631c067995068d5736e18b9e927";
     private static final String BZK6_MANAGER = "/data/local/tmp/timer-bzk6-manager";
     private static final String BZK6_MANAGER_VARIANT =
             "/data/local/tmp/timer-bzk6-manager-variant";
@@ -167,6 +171,7 @@ public class UserService extends IUserService.Stub {
      */
     private static volatile String profileOverride;
     private static volatile String managerPackage = AutoRoot.S948Q_NEXT_MANAGER_PACKAGE;
+    private static volatile int managerUapi = 7;
     /**
      * The override note produced by the last successful selection, written
      * into the debug log by captureDebugLog() after it truncates the file.
@@ -243,25 +248,45 @@ public class UserService extends IUserService.Stub {
     @Override
     public void setManagerPackage(String packageName) {
         if (!AutoRoot.isS948QBzk6()) return;
-        if (!AutoRoot.SAMSUNG_MANAGER_PACKAGE.equals(packageName)
-                && !AutoRoot.S948Q_NEXT_MANAGER_PACKAGE.equals(packageName)) {
+        if (AutoRoot.SAMSUNG_MANAGER_PACKAGE.equals(packageName)) {
+            managerUapi = 7;
+        } else if (AutoRoot.S948Q_NEXT_MANAGER_PACKAGE.equals(packageName)) {
+            try {
+                long code = serviceContext.getPackageManager()
+                        .getPackageInfo(packageName, 0).getLongVersionCode();
+                managerUapi = code == 33355 ? 5 : 7;
+            } catch (Throwable ignored) {
+                managerUapi = 7;
+            }
+        } else {
             android.content.Context context = serviceContext;
-            GalaxyBackendPolicy.Status next = context == null ? null
-                    : GalaxyBackendPolicy.inspect(context,
-                            AutoRoot.S948Q_NEXT_MANAGER_PACKAGE);
-            if (next == null || !next.getCompatible()
-                    || !packageName.equals(next.getPackageName())) {
+            GalaxyBackendPolicy.Status next5 = context == null ? null
+                    : GalaxyBackendPolicy.inspect(context, GalaxyBackendPolicy.NEXT5);
+            GalaxyBackendPolicy.Status next7 = context == null ? null
+                    : GalaxyBackendPolicy.inspect(context, GalaxyBackendPolicy.NEXT);
+            if (next5 != null && next5.getCompatible()
+                    && packageName.equals(next5.getPackageName())) {
+                managerUapi = 5;
+            } else if (next7 != null && next7.getCompatible()
+                    && packageName.equals(next7.getPackageName())) {
+                managerUapi = 7;
+            } else {
                 throw new IllegalArgumentException("unsupported Galaxy manager");
             }
         }
         managerPackage = packageName;
-        Log.i(TAG, "Galaxy manager=" + packageName);
+        Log.i(TAG, "Galaxy manager=" + packageName + " UAPI=" + managerUapi);
     }
 
     private static String selectedBackendPackage() {
         return AutoRoot.SAMSUNG_MANAGER_PACKAGE.equals(managerPackage)
                 ? AutoRoot.SAMSUNG_MANAGER_PACKAGE
                 : AutoRoot.S948Q_NEXT_MANAGER_PACKAGE;
+    }
+
+    private static String selectedBackendVariant() {
+        return AutoRoot.S948Q_NEXT_MANAGER_PACKAGE.equals(selectedBackendPackage())
+                && managerUapi == 5 ? GalaxyBackendPolicy.NEXT5 : selectedBackendPackage();
     }
 
     /**
@@ -632,11 +657,13 @@ public class UserService extends IUserService.Stub {
         boolean galaxy = AutoRoot.isS948QBzk6();
         String asset = galaxy
                 ? (AutoRoot.SAMSUNG_MANAGER_PACKAGE.equals(managerPackage)
-                    ? S948Q_KSU_ASSET : S948Q_NEXT_ASSET)
+                    ? S948Q_KSU_ASSET : managerUapi == 5
+                        ? S948Q_NEXT_UAPI5_ASSET : S948Q_NEXT_ASSET)
                 : SAMSUNG_ASSET;
         String expected = galaxy
                 ? (AutoRoot.SAMSUNG_MANAGER_PACKAGE.equals(managerPackage)
-                    ? S948Q_KSU_SHA256 : S948Q_NEXT_SHA256)
+                    ? S948Q_KSU_SHA256 : managerUapi == 5
+                        ? S948Q_NEXT_UAPI5_SHA256 : S948Q_NEXT_SHA256)
                 : null;
         ZipEntry entry = zf.getEntry(asset);
         if (entry == null) {
@@ -685,7 +712,8 @@ public class UserService extends IUserService.Stub {
     private boolean ensureSamsungKsud() {
         String expected = AutoRoot.isS948QBzk6()
                 ? (AutoRoot.SAMSUNG_MANAGER_PACKAGE.equals(managerPackage)
-                    ? S948Q_KSU_SHA256 : S948Q_NEXT_SHA256)
+                    ? S948Q_KSU_SHA256 : managerUapi == 5
+                        ? S948Q_NEXT_UAPI5_SHA256 : S948Q_NEXT_SHA256)
                 : null;
         if (new File(KSUD).isFile()
                 && (expected == null || expected.equals(sha256Hex(new File(KSUD))))) {
@@ -722,19 +750,6 @@ public class UserService extends IUserService.Stub {
         if (problem != null) return problem;
         if (bzk6ControlInfo().contains("KSU control verified"))
             return "KernelSU is active; reboot before changing the BZK6 backend";
-        try {
-            android.content.Context context = serviceContext;
-            if (context == null)
-                return "DFRoot package check unavailable";
-            long dfrootCode = context.getPackageManager()
-                    .getPackageInfo("df.root", 0).getLongVersionCode();
-            if (dfrootCode != 410 && dfrootCode != 412 && dfrootCode != 413)
-                return "A reviewed DFRoot build (410, 412 or 413) is required";
-            if (!managerPackage.equals(selectedBackendPackage()) && dfrootCode != 413)
-                return "Spoofed KernelSU-Next requires DFRoot 4.7-fork.6 (413)";
-        } catch (Throwable t) {
-            return "A reviewed DFRoot build (410, 412 or 413) is required";
-        }
         try (ZipFile zf = new ZipFile(apkPath)) {
             ZipEntry binary = zf.getEntry("assets/bzk6/timer-bzk6-probe");
             ZipEntry helper = zf.getEntry("assets/bzk6/dfroot-handoff.sh");
@@ -754,12 +769,13 @@ public class UserService extends IUserService.Stub {
             Os.rename(marker.getAbsolutePath(), BZK6_MANAGER);
             File variant = new File(BZK6_MANAGER_VARIANT + ".new");
             try (FileOutputStream out = new FileOutputStream(variant)) {
-                out.write((selectedBackendPackage() + "\n")
+                out.write((selectedBackendVariant() + "\n")
                         .getBytes(StandardCharsets.US_ASCII));
             }
             Os.chmod(variant.getAbsolutePath(), 0644);
             Os.rename(variant.getAbsolutePath(), BZK6_MANAGER_VARIANT);
-            return "installed BZK6 PTY handoff for " + managerPackage;
+            return "installed BZK6 PTY handoff for " + managerPackage
+                    + " (UAPI " + managerUapi + ")";
         } catch (Throwable t) {
             Log.e(TAG, "BZK6 preparation failed", t);
             return "BZK6 preparation failed: " + t;
@@ -815,8 +831,8 @@ public class UserService extends IUserService.Stub {
         int flags = Integer.parseInt(match.group(2), 16);
         if ((flags & 5) != 5) return false;
         return AutoRoot.S948Q_NEXT_MANAGER_PACKAGE.equals(selectedBackendPackage())
-                ? version == 33763
-                : version == 32767 || version == 32772;
+                ? version == (managerUapi == 5 ? 33390 : 33763)
+                : version == 32767 || version == 32769 || version == 32772;
     }
 
     private String bzk6Success(String tail) {
@@ -855,7 +871,7 @@ public class UserService extends IUserService.Stub {
         try (RandomAccessFile variant = new RandomAccessFile(BZK6_MANAGER_VARIANT, "r")) {
             byte[] value = new byte[(int) Math.min(128, variant.length())];
             variant.readFully(value);
-            if (!selectedBackendPackage().equals(
+            if (!selectedBackendVariant().equals(
                     new String(value, StandardCharsets.US_ASCII).trim()))
                 return "root shell failed: BZK6 manager variant changed after preparation";
         } catch (Throwable t) {

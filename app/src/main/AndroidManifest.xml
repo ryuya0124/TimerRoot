@@ -22,7 +22,6 @@
         <package android:name="me.weishu.kernelsu.pr" />
         <package android:name="com.rifsxd.ksunext" />
         <package android:name="com.sukisu.ultra" />
-        <package android:name="df.root" />
     </queries>
 
     <application
@@ -34,6 +33,7 @@
 
         <activity
             android:name=".MainActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|keyboardHidden"
             android:enableOnBackInvokedCallback="false"
             android:exported="true"
             android:windowSoftInputMode="adjustResize">

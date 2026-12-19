@@ -1,6 +1,7 @@
 package com.kpgc.timerroot
 
 import android.content.Context
+import java.io.File
 import java.util.function.Consumer
 
 /** App-side preparation and execution. The kernel primitive remains native. */
@@ -16,6 +17,12 @@ object GalaxyRootWorkflow {
     fun prepareManual(context: Context, service: IUserService, log: Consumer<String>): String {
         service.setManagerPackage(AutoRoot.s948qActualManager(context))
         if (AutoRoot.isS948QBzk6()) {
+            val stagingProblem = TimerBackendStaging.prepare(context,
+                AutoRoot.s948qManager(context), AutoRoot.s948qActualManager(context))
+            if (stagingProblem != null) {
+                log.accept(stagingProblem)
+                return stagingProblem
+            }
             val staged = service.prepareBzk6(context.packageCodePath)
             log.accept(staged)
             return staged
@@ -58,11 +65,33 @@ object GalaxyRootWorkflow {
                 "Could not claim this boot for one native attempt", false)
         }
         stage.accept("running")
+        // Both the BZK6 DFRoot handoff and the generic Samsung endgame expose
+        // a /dev marker only while the first stock-context media scan runs.
+        val mediaWatcher = if (ready.samsung) Thread {
+            var showingMedia = false
+            try {
+                while (!Thread.currentThread().isInterrupted) {
+                    val dfScan = File("/dev/dfm7").exists() &&
+                        !File("/dev/dfm8").exists() &&
+                        !File("/dev/dfmw2").exists()
+                    val media = dfScan || File("/dev/timer-media-cache-running").exists()
+                    if (media != showingMedia) {
+                        showingMedia = media
+                        stage.accept(if (media) "media_cache" else "running")
+                    }
+                    Thread.sleep(500)
+                }
+            } catch (_: InterruptedException) {
+                // The run has finished.
+            }
+        }.also { it.start() } else null
         val output = try {
             if (AutoRoot.isS948QBzk6()) service.runBzk6() else service.openRoot()
         } catch (e: Exception) {
             GalaxyRunState.finish(context, false, e.toString())
             throw e
+        } finally {
+            mediaWatcher?.interrupt()
         }
         stage.accept("checking_result")
         log.accept(output)

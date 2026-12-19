@@ -21,3 +21,7 @@ done
   -ffunction-sections -fdata-sections "$here/timer.c" \
   -o "$here/timer-bzk6-probe" \
   -Wl,--gc-sections -Wl,-s -Wl,--build-id=none -Wl,-z,norelro -pthread
+
+"$cc" -O2 -std=gnu11 -fno-stack-protector \
+  "$here/timer-bootstrap.c" -o "$here/timer-bootstrap" \
+  -Wl,-s -Wl,--build-id=none -Wl,-z,max-page-size=16384

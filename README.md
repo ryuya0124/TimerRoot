@@ -17,7 +17,7 @@
 
 APK は **[リリース一覧](https://github.com/ryuya0124/TimerRoot/releases)** から入手できます。Galaxy S26 Ultra で使う場合は、端末情報の型番とビルド番号が上記と一致することを確認してください。
 
-1. 対応する **KernelSU または KernelSU-Next のマネージャー**と **Shizuku** をインストールします。対応するマネージャーの版はアプリの設定画面に表示されます。初期選択は KernelSU-Next です。S26 Ultra の専用経路では、KernelSU-NextのUAPI 7のCI版（`33763–33764`）を使用し、spoofed版のランダムなパッケージ名も署名で識別します。この版を使う場合は DFRoot 4.7-fork.6（413）が必要です。公式リリースv3.4.2（`33355`）はUAPI 5のため、この経路では起動前に拒否します。CIのspoofed版との組み合わせでの root 起動は未実機検証です。
+1. 対応する **KernelSU または KernelSU-Next のマネージャー**と **Shizuku** をインストールします。対応するマネージャーの版はアプリの設定画面に表示されます。初期選択は KernelSU-Next · UAPI 7 です。S26 Ultra の専用経路では、Nextのリリース版（`33355`、UAPI 5）とCI版（`33763–33764`、UAPI 7）を選べます。spoofed版のランダムなパッケージ名も署名で識別します。専用経路のバックエンドは同梱されており、DFRootのインストールは不要です。
 2. Shizuku を起動し、Galaxy TimerRoot からの使用を許可します。
 3. アプリのホーム画面で端末の状態を確認し、**「一時 root を開始」**を押します。必要な準備と対応確認は実行前に行われます。
 4. 成功後はホーム画面で KernelSU の状態を確認します。アプリから root 権限を使う機能には、マネージャーで Galaxy TimerRoot への Superuser 許可が必要です。
@@ -35,6 +35,8 @@ Samsungモードには [diabl0w/KernelSUのSamsung版](https://github.com/diabl0
 SUSFS カードのスイッチは**自動有効化**の設定です。オフでも、root 成功後に「今すぐ有効化」から手動で読み込めます。すでに有効な場合、このボタンは押せません。root 操作の権限がない場合は、KernelSU マネージャーで Shizuku 経由の Shell に Superuser 権限を許可してください。
 
 実行に失敗した場合、**同じ起動中には再試行できません**。端末を通常再起動してから試してください。マネージャーの切り替えにも通常再起動が必要です。Galaxy S26 Ultra / BZK6 の自動 root は停止中で、手動実行のみ対応しています。
+
+root起動時、モジュールのマウント前に純正SELinux設定を確認して`restorecon -R /data/media`を実行します。キャッシュが一致していればOSが走査をスキップします。再走査が必要な場合は約1分かかることがあり、実行中は画面に表示します。S26 Ultra専用経路では同梱のbootstrapを使用します。
 
 すべての端末で、KernelSU 読み込み後に SELinux を Permissive に維持する設定はオフです。この更新では以前のオン設定も一度オフに切り替わります。必要な場合は、設定の「root 設定」から再度オンにできます。オフのときの最終的な SELinux 状態は、カーネルと KernelSU によって決まります。
 

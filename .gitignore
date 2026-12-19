@@ -30,3 +30,4 @@ timerroot-port
 AGENTS.md
 
 experiments/bzk6-workqueue/timer-bzk6-probe
+experiments/bzk6-workqueue/timer-bootstrap

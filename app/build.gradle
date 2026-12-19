@@ -3,6 +3,13 @@ plugins {
     id 'org.jetbrains.kotlin.plugin.compose'
 }
 
+// Optional local signing. Keep the keystore and passwords outside the repository.
+def signingPropsFile = System.getenv('TIMERROOT_SIGNING_PROPS')
+def releaseSigningProps = new Properties()
+if (signingPropsFile && file(signingPropsFile).isFile()) {
+    file(signingPropsFile).withReader('UTF-8') { releaseSigningProps.load(it) }
+}
+
 // The per-kernel profiles live at the repository root so the exploit can be
 // built and run without the APK. Package them as assets/conf/**, which is
 // where UserService.install() unpacks them from. conf/unsupported/ holds
@@ -17,15 +24,18 @@ def syncConfAssets = tasks.register('syncConfAssets', Sync) {
 }
 def buildBzk6Timer = tasks.register('buildBzk6Timer', Exec) {
     inputs.file rootProject.file('experiments/bzk6-workqueue/timer.c')
+    inputs.file rootProject.file('experiments/bzk6-workqueue/timer-bootstrap.c')
     outputs.file rootProject.file('experiments/bzk6-workqueue/timer-bzk6-probe')
+    outputs.file rootProject.file('experiments/bzk6-workqueue/timer-bootstrap')
     commandLine 'bash', rootProject.file('experiments/bzk6-workqueue/build.sh')
 }
 def bzk6Assets = layout.buildDirectory.dir('generated/bzk6-assets')
 def syncBzk6Assets = tasks.register('syncBzk6Assets', Sync) {
     dependsOn buildBzk6Timer
     from(rootProject.file('experiments/bzk6-workqueue')) {
-        include 'timer-bzk6-probe', 'dfroot-handoff.sh',
-                'dfroot-android16-6.12.ko', 'LICENSE.dfroot'
+        include 'timer-bzk6-probe', 'timer-bootstrap', 'dfroot-handoff.sh',
+                'dfroot-android16-6.12.ko', 'LICENSE.dfroot',
+                'kernelsu-next.ksud', 'kernelsu-next-uapi5.ksud', 'kernelsu.ksud'
     }
     into bzk6Assets.map { it.dir('bzk6') }
 }
@@ -45,8 +55,8 @@ android {
         applicationId 'com.kpgc.timerroot'
         minSdk 30
         targetSdk 36
-        versionCode 70
-        versionName '0.61.3'
+        versionCode 78
+        versionName '0.61.11'
     }
 
     buildFeatures {
@@ -62,11 +72,23 @@ android {
         }
     }
 
+    signingConfigs {
+        if (!releaseSigningProps.isEmpty()) {
+            localRelease {
+                storeFile file(releaseSigningProps.getProperty('KEYSTORE_FILE'))
+                storePassword releaseSigningProps.getProperty('KEYSTORE_PASSWORD')
+                keyAlias releaseSigningProps.getProperty('KEY_ALIAS')
+                keyPassword releaseSigningProps.getProperty('KEY_PASSWORD')
+            }
+        }
+    }
+
     buildTypes {
         release {
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'),
                     'proguard-rules.pro'
+            if (!releaseSigningProps.isEmpty()) signingConfig signingConfigs.localRelease
         }
     }
 

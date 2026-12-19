@@ -369,7 +369,11 @@ public class MainActivity extends ComponentActivity {
                 applySamsungModeToService();
                 loadProfileCatalog(null);
                 if ("active".equals(ksu)) {
-                    toast("Full device reboot required before changing KernelSU manager");
+                    toast(localized("Restart the device before switching KernelSU managers",
+                            "KernelSU マネージャーの切り替えには端末の再起動が必要です",
+                            "KernelSU 관리자를 변경하려면 기기를 재부팅하세요",
+                            "切换 KernelSU 管理器前请重启设备",
+                            "切換 KernelSU 管理器前請重新啟動裝置"));
                 }
                 publishGalaxyUi();
             }
@@ -2405,6 +2409,8 @@ public class MainActivity extends ComponentActivity {
                 managerSummary(GalaxyBackendPolicy.inspect(this,
                         GalaxyBackendPolicy.NEXT)),
                 managerSummary(GalaxyBackendPolicy.inspect(this,
+                        GalaxyBackendPolicy.NEXT5)),
+                managerSummary(GalaxyBackendPolicy.inspect(this,
                         GalaxyBackendPolicy.OFFICIAL)),
                 AutoRoot.susfsEnabled(this), susfsChecked, susfsActive,
                 susfsCheckInProgress.get(), susfsActivationInProgress.get(),
@@ -2792,35 +2798,51 @@ public class MainActivity extends ComponentActivity {
      * instead of the same instructions every time.
      */
     private void showShizukuHelp(ShizukuStarter.Result result) {
-        StringBuilder message = new StringBuilder();
-        if (result != null && !result.detail.isEmpty()) {
-            message.append(result.detail).append("\n\n");
-        }
-        message.append("Start Shizuku by hand:\n\n")
-                .append("1. open the Shizuku app\n")
-                .append("2. use Start via wireless debugging (or pair over USB)\n")
-                .append("3. come back here and press the button again");
+        if (result != null && !result.detail.isEmpty())
+            addLog("Shizuku start: " + result.detail);
+        StringBuilder message = new StringBuilder(localized(
+                "Start Shizuku manually:\n\n1. Open the Shizuku app\n"
+                        + "2. Start it via wireless debugging or USB\n"
+                        + "3. Return here and tap Connect again",
+                "Shizuku を手動で起動してください。\n\n1. Shizuku アプリを開く\n"
+                        + "2. ワイヤレスデバッグまたは USB で起動する\n"
+                        + "3. ここに戻って接続ボタンを押す",
+                "Shizuku를 수동으로 시작하세요.\n\n1. Shizuku 앱을 엽니다\n"
+                        + "2. 무선 디버깅 또는 USB로 시작합니다\n"
+                        + "3. 여기로 돌아와 연결을 다시 누릅니다",
+                "请手动启动 Shizuku：\n\n1. 打开 Shizuku 应用\n"
+                        + "2. 使用无线调试或 USB 启动\n"
+                        + "3. 返回此处再次点击连接",
+                "請手動啟動 Shizuku：\n\n1. 開啟 Shizuku 應用程式\n"
+                        + "2. 透過無線偵錯或 USB 啟動\n"
+                        + "3. 返回此處再次點選連線"));
         if (result != null && result.needsAuthorization) {
-            message.append("\n\nGalaxy TimerRoot also has an ADB key waiting to be"
-                    + " authorized: it can only be approved from a computer"
-                    + " (adb devices) or from the prompt the device shows on"
-                    + " its own after a reboot.");
+            message.append("\n\n").append(localized(
+                    "Authorize Galaxy TimerRoot's ADB key from a computer or the device prompt.",
+                    "Galaxy TimerRoot の ADB キーを PC または端末の確認画面で許可してください。",
+                    "PC 또는 기기의 확인 화면에서 Galaxy TimerRoot의 ADB 키를 허용하세요.",
+                    "请在电脑或设备提示中授权 Galaxy TimerRoot 的 ADB 密钥。",
+                    "請在電腦或裝置提示中授權 Galaxy TimerRoot 的 ADB 金鑰。"));
         }
         if (result != null && result.noPath) {
-            message.append("\n\n").append(
-                    "Once Galaxy TimerRoot has a root shell or KernelSU, Settings ->"
-                            + " Install channel makes this button start Shizuku"
-                            + " by itself with no app switch.");
+            message.append("\n\n").append(localized(
+                    "After root starts, Settings > Install channel can enable automatic Shizuku startup.",
+                    "root 起動後は、設定から接続経路をインストールすると Shizuku を自動起動できます。",
+                    "root 시작 후 설정에서 연결 경로를 설치하면 Shizuku를 자동으로 시작할 수 있습니다.",
+                    "启动 root 后，可在设置中安装连接通道以自动启动 Shizuku。",
+                    "啟動 root 後，可在設定中安裝連線通道以自動啟動 Shizuku。"));
         }
         new MaterialAlertDialogBuilder(this)
-                .setTitle("Could not start Shizuku")
+                .setTitle(localized("Could not start Shizuku", "Shizuku を起動できませんでした",
+                        "Shizuku를 시작할 수 없습니다", "无法启动 Shizuku", "無法啟動 Shizuku"))
                 .setMessage(message.toString())
-                .setPositiveButton("Open Shizuku", (d, w) -> {
+                .setPositiveButton(localized("Open Shizuku", "Shizuku を開く",
+                        "Shizuku 열기", "打开 Shizuku", "開啟 Shizuku"), (d, w) -> {
                     if (!ShizukuStarter.openManager(this)) {
                         toast(GalaxyHomeUi.shizukuToast(this, "Shizuku is not installed"));
                     }
                 })
-                .setNegativeButton("Close", null)
+                .setNegativeButton(localized("Close", "閉じる", "닫기", "关闭", "關閉"), null)
                 .show();
     }
 
@@ -3314,6 +3336,11 @@ public class MainActivity extends ComponentActivity {
 
     private void toast(String text) {
         Toast.makeText(this, text, Toast.LENGTH_SHORT).show();
+    }
+
+    private String localized(String en, String ja, String ko, String zhHans,
+                             String zhHant) {
+        return AdvancedSettingsUi.localize(this, en, ja, ko, zhHans, zhHant);
     }
 
     /**

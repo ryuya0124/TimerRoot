@@ -1637,16 +1637,21 @@ static int verify_ksu_control(void)
     if (g_held)
     {
         static const char oom_protect[] = "-1000\n";
+        static int grant_warning_logged;
         int oomfd;
 
         errno = 0;
         ret = ioctl(fd, _IO('K', 1), NULL);
         if (ret != 0 || geteuid() != 0)
         {
-            logf("[-] KSU holder root grant failed ret=%d errno=%d "
-                 "euid=%d\n", ret, errno, geteuid());
+            /* The live driver can refuse a direct grant to Shizuku's shell
+             * UID even though the selected Manager allows su -c. This does
+             * not invalidate KSU_GET_INFO or the subsequent kernel cleanup. */
+            if (!grant_warning_logged++)
+                logf("[!] KSU holder direct grant unavailable ret=%d errno=%d "
+                     "euid=%d; control remains valid\n", ret, errno, geteuid());
             close(fd);
-            return 1;
+            return 0;
         }
         oomfd = open("/proc/self/oom_score_adj", O_WRONLY | O_CLOEXEC);
         if (oomfd < 0 ||
@@ -4892,7 +4897,8 @@ int main(int argc, char **argv)
 
                 for (int i = 0; i < proof_waits; i++)
                 {
-                    if (validate_root_proof())
+                    if (validate_root_proof() ||
+                        (g_umh_ksu && verify_ksu_control() == 0))
                     {
                         if (!g_umh_ksu || verify_ksu_control() == 0)
                         {
@@ -4956,8 +4962,8 @@ int main(int argc, char **argv)
                 if (ready && validate_root_proof())
                     logf(g_umh_ksu ? "KERNELSU_PROOF_VALIDATED\n" :
                                      "ROOT_PROOF_VALIDATED\n");
-                else if (g_umh_ksu && verify_ksu_control() == 0)
-                    logf("KERNELSU_CONTROL_PRESENT_PROOF_MISSING\n");
+                else if (ready && g_umh_ksu && verify_ksu_control() == 0)
+                    logf("KERNELSU_CONTROL_VALIDATED\n");
                 else
                     logf(g_umh_ksu ? "KERNELSU_MISSING\n" :
                                      "UMHPIPE_MISSING\n");

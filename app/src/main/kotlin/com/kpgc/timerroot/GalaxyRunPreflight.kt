@@ -26,6 +26,9 @@ object GalaxyRunPreflight {
             if (managerProblem != null) return Result(false, managerProblem, true)
             if (service.ksuActive()) return Result(false,
                 "KernelSU is already active. Reboot fully before testing another backend.", true)
+            val stagingProblem = TimerBackendStaging.prepare(context, selectedManager,
+                AutoRoot.s948qActualManager(context))
+            if (stagingProblem != null) return Result(false, stagingProblem, true)
             val installed = service.prepareBzk6(context.packageCodePath)
             return Result(installed.startsWith("installed BZK6"), installed, true)
         }

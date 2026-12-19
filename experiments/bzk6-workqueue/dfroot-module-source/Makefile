@@ -1,4 +1,5 @@
 obj-m += dfroot.o
+OBJCOPY := llvm-objcopy
 
 CFLAGS_dfroot.o := -Os -Qn -fno-addrsig -fno-asynchronous-unwind-tables \
                    -fno-unwind-tables

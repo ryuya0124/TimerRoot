@@ -233,24 +233,28 @@ final class AutoRoot {
     /** Samsung mode's required manager (diabl0w/KernelSU Samsung build). */
     static final String SAMSUNG_MANAGER_PACKAGE = "me.weishu.kernelsu";
     static final String S948Q_NEXT_MANAGER_PACKAGE = "com.rifsxd.ksunext";
+    static final String S948Q_NEXT_UAPI5 = GalaxyBackendPolicy.NEXT5;
 
     static String s948qManager(Context context) {
         String selected = prefs(context).getString(KEY_S948Q_MANAGER,
                 S948Q_NEXT_MANAGER_PACKAGE);
-        return SAMSUNG_MANAGER_PACKAGE.equals(selected)
-                ? SAMSUNG_MANAGER_PACKAGE : S948Q_NEXT_MANAGER_PACKAGE;
+        if (SAMSUNG_MANAGER_PACKAGE.equals(selected)) return SAMSUNG_MANAGER_PACKAGE;
+        return S948Q_NEXT_UAPI5.equals(selected)
+                ? S948Q_NEXT_UAPI5 : S948Q_NEXT_MANAGER_PACKAGE;
     }
 
     /** Keep the UI choice stable while passing the installed spoofed package to ksud. */
     static String s948qActualManager(Context context) {
         String selected = s948qManager(context);
         GalaxyBackendPolicy.Status status = GalaxyBackendPolicy.inspect(context, selected);
-        return status.getCompatible() ? status.getPackageName() : selected;
+        return status.getCompatible() ? status.getPackageName()
+                : S948Q_NEXT_UAPI5.equals(selected) ? S948Q_NEXT_MANAGER_PACKAGE : selected;
     }
 
     static void setS948qManager(Context context, String packageName) {
         if (!SAMSUNG_MANAGER_PACKAGE.equals(packageName)
-                && !S948Q_NEXT_MANAGER_PACKAGE.equals(packageName)) {
+                && !S948Q_NEXT_MANAGER_PACKAGE.equals(packageName)
+                && !S948Q_NEXT_UAPI5.equals(packageName)) {
             throw new IllegalArgumentException("unsupported manager " + packageName);
         }
         prefs(context).edit().putString(KEY_S948Q_MANAGER, packageName).apply();

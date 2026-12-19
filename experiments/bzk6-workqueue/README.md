@@ -466,3 +466,19 @@ UID 0 in `u:r:ksu:s0`, SELinux was Enforcing, and the app recorded
 showed KernelSU active and a separate permission-needed note. The boot ID
 did not change during the run. This verifies the initial-use result path
 for the exact BZK6 build and the selected KernelSU-Next backend.
+
+## Bundled bootstrap (2026-12-20)
+
+The current app no longer requires an installed DFRoot app. It bundles the
+DFRoot-derived module source and binary, a bootstrap built from DFRoot's
+source with TimerRoot's device-protected data path, and pinned KernelSU
+daemons for each selectable manager. The app stages the bootstrap, daemon,
+and manager preference before the native attempt. The module launches the
+TimerRoot-owned bootstrap. The repository's `LICENSE.dfroot` retains the
+upstream credit and license for the copied code.
+
+With DFRoot disabled for user 0, the first physical attempt rebooted during
+the UAF plant before reaching the backend handoff. After the reboot, the
+second attempt loaded KernelSU-Next UAPI 7, returned UID 0 through `su`, and
+kept SELinux Enforcing. The device matrix and limitations are recorded in
+`../../docs/PHONE-TEST-2026-12-20.md`.
