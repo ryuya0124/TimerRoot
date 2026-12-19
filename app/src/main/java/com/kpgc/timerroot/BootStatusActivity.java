@@ -288,7 +288,7 @@ public class BootStatusActivity extends Activity {
         title.setGravity(Gravity.CENTER);
         panel.addView(title);
 
-        subtitle = text("waiting for the boot…", 16, Typeface.NORMAL, 0xFFD6E6EC);
+        subtitle = text(UiText.display(this, "waiting for the boot…"), 16, Typeface.NORMAL, 0xFFD6E6EC);
         subtitle.setGravity(Gravity.CENTER);
         subtitle.setPadding(0, dp(6), 0, 0);
         panel.addView(subtitle);
@@ -316,7 +316,7 @@ public class BootStatusActivity extends Activity {
         topBar.setOrientation(LinearLayout.HORIZONTAL);
         topBar.setGravity(Gravity.CENTER_VERTICAL);
 
-        turnOffButton = button("Turn off", v -> turnOff());
+        turnOffButton = button(UiText.display(this, "Turn off"), v -> turnOff());
         turnOffButton.setTextColor(0xFFFFB4A9);
         LinearLayout.LayoutParams turnOffParams = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT,
@@ -324,7 +324,7 @@ public class BootStatusActivity extends Activity {
         turnOffParams.rightMargin = dp(8);
         topBar.addView(turnOffButton, turnOffParams);
 
-        hideButton = button("Hide", v -> hide());
+        hideButton = button(UiText.display(this, "Hide"), v -> hide());
         topBar.addView(hideButton);
 
         FrameLayout.LayoutParams topParams = new FrameLayout.LayoutParams(
@@ -437,13 +437,13 @@ public class BootStatusActivity extends Activity {
             lastState = state;
             if (title != null) {
                 if (state == AutoRoot.STAGE_OK) {
-                    title.setText("Root ready");
+                    title.setText(UiText.display(this, "Root ready"));
                 } else if (state == AutoRoot.STAGE_FAILED) {
-                    title.setText("Auto-root failed");
+                    title.setText(UiText.display(this, "Auto-root failed"));
                 } else {
                     title.setText("Galaxy TimerRoot");
                 }
-                subtitle.setText(shorten(text, 240));
+                subtitle.setText(shorten(UiText.status(this, text), 240));
                 ring.setState(state);
             }
         }
@@ -459,22 +459,22 @@ public class BootStatusActivity extends Activity {
             String time = String.format(Locale.US, "%02d:%02d",
                     elapsed / 60000, (elapsed / 1000) % 60);
             if (state == AutoRoot.STAGE_OK) {
-                detail.setText("completed");
+                detail.setText(UiText.display(this, "completed"));
             } else if (state == AutoRoot.STAGE_FAILED) {
-                detail.setText("unlock and open Galaxy TimerRoot to retry");
+                detail.setText(UiText.display(this, "unlock and open Galaxy TimerRoot to retry"));
             } else {
-                detail.setText("auto-root is running · " + time);
+                detail.setText(UiText.display(this, "auto-root is running · " + time));
             }
         }
 
         if (hint != null) {
             if (userUnlocked) {
-                hint.setText(state == AutoRoot.STAGE_RUNNING
+                hint.setText(UiText.display(this, state == AutoRoot.STAGE_RUNNING
                         ? "Unlocked. This screen stays open until the exploit finishes."
-                        : "Unlocked. Tap Hide or it closes itself.");
+                        : "Unlocked. Tap Hide or it closes itself."));
             } else {
-                hint.setText("Tap Hide to return to the lock screen (needed for a "
-                        + "Password or biometric unlock)");
+                hint.setText(UiText.display(this, "Tap Hide to return to the lock screen (needed for a "
+                        + "Password or biometric unlock)"));
             }
         }
 
@@ -596,7 +596,7 @@ public class BootStatusActivity extends Activity {
     }
 
     private void toast(String text) {
-        android.widget.Toast.makeText(this, text, android.widget.Toast.LENGTH_SHORT).show();
+        android.widget.Toast.makeText(this, UiText.toast(this, text), android.widget.Toast.LENGTH_SHORT).show();
     }
 
     // ------------------------------------------------------------ decoration

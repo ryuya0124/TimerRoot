@@ -101,7 +101,7 @@ object GalaxyHomeUi {
         val nextSummary: String = "",
         val next5Summary: String = "",
         val officialSummary: String = "",
-        val susfsEnabled: Boolean = true,
+        val susfsEnabled: Boolean = false,
         val susfsChecked: Boolean = false,
         val susfsActive: Boolean = false,
         val susfsChecking: Boolean = false,
@@ -656,9 +656,9 @@ object GalaxyHomeUi {
                         Text(tr("root 操作には Shizuku の接続が必要です。",
                             "Connect Shizuku to use root actions."),
                             style = MaterialTheme.typography.bodySmall)
-                    } else if (!s.susfsActive && !s.rootAvailable) {
-                        Text(tr("KernelSU マネージャーで Shell（Shizuku 経由）の Superuser 権限を許可してください。",
-                            "Grant Shell (via Shizuku) Superuser access in the KernelSU manager."),
+                    } else if (!s.susfsActive && !s.susfsChecked && !s.susfsChecking) {
+                        Text(tr("SUSFS の状態を確認できません。TimerRoot の Superuser 許可を確認してください。",
+                            "Cannot check SUSFS status. Check TimerRoot's Superuser permission."),
                             style = MaterialTheme.typography.bodySmall)
                         TextButton(onClick = actions::openManager) {
                             Text(tr("KernelSU マネージャーを開く", "Open KernelSU manager"))
@@ -676,7 +676,7 @@ object GalaxyHomeUi {
                         FilledTonalButton(onClick = actions::activateSusfs,
                             enabled = s.susfsChecked && !s.susfsActive &&
                                 !s.susfsChecking && !s.susfsActivating &&
-                                s.ksuActive && s.connected && s.rootAvailable &&
+                                s.ksuActive && s.connected &&
                                 !s.runInProgress) {
                             Text(tr("今すぐ有効化", "Activate now"))
                         }
@@ -745,8 +745,8 @@ object GalaxyHomeUi {
         "Shizuku is running · grant permission" -> tr("Shizuku の権限を許可してください", raw)
         "KernelSU loaded · su in u:r:ksu:s0 · gone after reboot" ->
             tr("KernelSU 動作中 · 再起動で解除", raw)
-        "KernelSU loaded · grant this app Superuser access" ->
-            tr("KernelSU 動作中 · このアプリに Superuser 権限を許可してください", raw)
+        "KernelSU loaded · checking SUSFS access" ->
+            tr("KernelSU 動作中 · SUSFS の権限を確認中", raw)
         "uid=0 · u:r:shell:s0 · gone after reboot" -> tr("uid=0 · 再起動で解除", raw)
         else -> raw
     }
@@ -779,8 +779,8 @@ object GalaxyHomeUi {
         "auto" to "자동", "pinned" to "고정",
         "Device" to "기기 정보", "Mode" to "모드", "Model" to "기종",
         "Kernel" to "커널", "Profile" to "프로필",
-        "KernelSU loaded · grant this app Superuser access" to
-            "KernelSU 실행 중 · 이 앱에 Superuser 권한을 허용하세요",
+        "KernelSU loaded · checking SUSFS access" to
+            "KernelSU 실행 중 · SUSFS 권한 확인 중",
         "Home" to "홈", "Log" to "로그", "Settings" to "설정",
         "System status" to "시스템 상태", "How it works" to "진행 순서",
         "Start and connect" to "시작 및 연결", "Check device" to "기기 확인",
@@ -820,8 +820,8 @@ object GalaxyHomeUi {
         "Enabling…" to "활성화 중…", "Checking status…" to "상태 확인 중…",
         "Run temporary root first." to "먼저 임시 루트를 실행하세요.",
         "Connect Shizuku to use root actions." to "루트 작업을 사용하려면 Shizuku를 연결하세요.",
-        "Grant Shell (via Shizuku) Superuser access in the KernelSU manager." to
-            "KernelSU 관리자에서 Shell(Shizuku 경유)에 Superuser 권한을 허용하세요.",
+        "Cannot check SUSFS status. Check TimerRoot's Superuser permission." to
+            "SUSFS 상태를 확인할 수 없습니다. TimerRoot의 Superuser 권한을 확인하세요.",
         "Open KernelSU manager" to "KernelSU 관리자 열기",
         "Automatic activation is off; manual activation is available." to
             "자동 활성화가 꺼져 있습니다. 수동으로 활성화할 수 있습니다.",
@@ -873,8 +873,8 @@ object GalaxyHomeUi {
         "auto" to "自动", "pinned" to "固定",
         "Device" to "设备信息", "Mode" to "模式", "Model" to "型号",
         "Kernel" to "内核", "Profile" to "配置",
-        "KernelSU loaded · grant this app Superuser access" to
-            "KernelSU 已运行 · 请授予此应用 Superuser 权限",
+        "KernelSU loaded · checking SUSFS access" to
+            "KernelSU 已运行 · 正在检查 SUSFS 权限",
         "Home" to "主页", "Log" to "日志", "Settings" to "设置",
         "System status" to "系统状态", "How it works" to "操作流程",
         "Start and connect" to "启动并连接", "Check device" to "检查设备",
@@ -914,8 +914,8 @@ object GalaxyHomeUi {
         "Enabling…" to "正在启用…", "Checking status…" to "正在检查状态…",
         "Run temporary root first." to "请先运行临时 Root。",
         "Connect Shizuku to use root actions." to "请连接 Shizuku 以使用 Root 功能。",
-        "Grant Shell (via Shizuku) Superuser access in the KernelSU manager." to
-            "请在 KernelSU 管理器中授予 Shell（通过 Shizuku）Superuser 权限。",
+        "Cannot check SUSFS status. Check TimerRoot's Superuser permission." to
+            "无法检查 SUSFS 状态。请确认 TimerRoot 的 Superuser 权限。",
         "Open KernelSU manager" to "打开 KernelSU 管理器",
         "Automatic activation is off; manual activation is available." to
             "自动启用已关闭，仍可手动启用。",
@@ -967,8 +967,8 @@ object GalaxyHomeUi {
         "auto" to "自動", "pinned" to "固定",
         "Device" to "裝置資訊", "Mode" to "模式", "Model" to "型號",
         "Kernel" to "核心", "Profile" to "設定檔",
-        "KernelSU loaded · grant this app Superuser access" to
-            "KernelSU 已運作 · 請授予此應用程式 Superuser 權限",
+        "KernelSU loaded · checking SUSFS access" to
+            "KernelSU 已運作 · 正在檢查 SUSFS 權限",
         "Home" to "首頁", "Log" to "記錄", "Settings" to "設定",
         "System status" to "系統狀態", "How it works" to "操作流程",
         "Start and connect" to "啟動並連線", "Check device" to "檢查裝置",
@@ -1008,8 +1008,8 @@ object GalaxyHomeUi {
         "Enabling…" to "正在啟用…", "Checking status…" to "正在檢查狀態…",
         "Run temporary root first." to "請先執行暫時 Root。",
         "Connect Shizuku to use root actions." to "請連接 Shizuku 以使用 Root 功能。",
-        "Grant Shell (via Shizuku) Superuser access in the KernelSU manager." to
-            "請在 KernelSU 管理器中授予 Shell（透過 Shizuku）Superuser 權限。",
+        "Cannot check SUSFS status. Check TimerRoot's Superuser permission." to
+            "無法檢查 SUSFS 狀態。請確認 TimerRoot 的 Superuser 權限。",
         "Open KernelSU manager" to "開啟 KernelSU 管理器",
         "Automatic activation is off; manual activation is available." to
             "自動啟用已關閉，仍可手動啟用。",

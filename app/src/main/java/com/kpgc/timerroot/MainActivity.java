@@ -2361,8 +2361,8 @@ public class MainActivity extends ComponentActivity {
         boolean shizuku = safePing();
         if ("active".equals(ksu)) {
             statusTitle.setText("Jailbreak mode");
-            statusSubtitle.setText(AutoRoot.isS948QBzk6() && !suGranted
-                    ? "KernelSU loaded · grant this app Superuser access"
+            statusSubtitle.setText(AutoRoot.isS948QBzk6() && !suGranted && !susfsActive
+                    ? "KernelSU loaded · checking SUSFS access"
                     : "KernelSU loaded · su in u:r:ksu:s0 · gone after reboot");
             styleStatus(cOnPrimaryContainer, cOnPrimaryContainer);
             styleBadge("\u2713", cOnPrimary, cPrimary);
@@ -2445,12 +2445,14 @@ public class MainActivity extends ComponentActivity {
         if (!SusfsSupport.supported() || service == null
                 || susfsActivationInProgress.get()
                 || !susfsCheckInProgress.compareAndSet(false, true)) return;
-        IUserService currentService = service;
         ui.post(this::publishGalaxyUi);
         new Thread(() -> {
             synchronized (susfsStateLock) {
                 try {
-                    susfsActive = SusfsSupport.readActive(this, currentService);
+                    // The Shizuku user service can retain its pre-root mount namespace,
+                    // where KernelSU's /system/bin/su is not visible. The app itself
+                    // has a separate, granted KernelSU profile and sees the live mount.
+                    susfsActive = SusfsSupport.readActive(this, null);
                     susfsChecked = true;
                 } catch (Throwable t) {
                     susfsActive = false;
@@ -2459,21 +2461,21 @@ public class MainActivity extends ComponentActivity {
                 }
             }
             susfsCheckInProgress.set(false);
-            ui.post(this::publishGalaxyUi);
+            ui.post(this::applyDetails);
         }).start();
     }
 
     private void activateSusfs() {
-        if (!SusfsSupport.supported() || service == null || !suGranted
+        if (!SusfsSupport.supported() || service == null
                 || rootRunInProgress.get() || susfsCheckInProgress.get()
                 || !susfsChecked || susfsActive) return;
         startSusfsActivation(false);
     }
 
-    /** Catch up when KernelSU's Superuser grant arrives after the native success marker. */
+    /** Catch up after the native success marker, using the app's own su mount. */
     private void maybeAutoActivateSusfs() {
         if (!AutoRoot.susfsEnabled(this) || !SusfsSupport.supported()
-                || service == null || !suGranted || susfsActive
+                || service == null || susfsActive
                 || rootRunInProgress.get() || susfsAutoAttempted.get()
                 || GalaxyRunState.safeStatus(this).getPhase()
                     != GalaxyRunState.Phase.SUCCEEDED) return;
@@ -2483,13 +2485,12 @@ public class MainActivity extends ComponentActivity {
     private void startSusfsActivation(boolean automatic) {
         if (!susfsActivationInProgress.compareAndSet(false, true)) return;
         if (automatic) susfsAutoAttempted.set(true);
-        IUserService currentService = service;
         ui.post(this::publishGalaxyUi);
         new Thread(() -> {
             try {
                 synchronized (susfsStateLock) {
-                    if (!SusfsSupport.readActive(this, currentService)) {
-                        addLog(SusfsSupport.activate(this, currentService));
+                    if (!SusfsSupport.readActive(this, null)) {
+                        addLog(SusfsSupport.activate(this, null));
                     }
                     susfsActive = true;
                     susfsChecked = true;
@@ -2498,7 +2499,7 @@ public class MainActivity extends ComponentActivity {
                 addLog("SusFS activation needs attention: " + t.getMessage());
                 try {
                     synchronized (susfsStateLock) {
-                        susfsActive = SusfsSupport.readActive(this, currentService);
+                        susfsActive = SusfsSupport.readActive(this, null);
                         susfsChecked = true;
                     }
                 } catch (Throwable ignored) {
@@ -2507,7 +2508,7 @@ public class MainActivity extends ComponentActivity {
                 }
             } finally {
                 susfsActivationInProgress.set(false);
-                ui.post(this::publishGalaxyUi);
+                ui.post(this::applyDetails);
             }
         }).start();
     }
@@ -3294,7 +3295,10 @@ public class MainActivity extends ComponentActivity {
                 dismissRecoveryProgress();
                 updateLogRunStatus();
                 toast(result.contains("disabled=")
-                        ? "Modules disabled - reboot to unload them.\n" + result
+                        ? localized("Modules disabled. Reboot to unload them.",
+                            "モジュールを無効化しました。読み込み解除には再起動が必要です。",
+                            "모듈을 비활성화했습니다. 언로드하려면 재부팅하세요.",
+                            "模块已禁用。重启后才会卸载。", "模組已停用。重新啟動後才會卸載。")
                         : result);
             });
         }, "recovery").start());
@@ -3305,8 +3309,8 @@ public class MainActivity extends ComponentActivity {
             return;
         }
         recoveryProgress = new MaterialAlertDialogBuilder(this)
-                .setTitle("Recovery")
-                .setMessage(message)
+                .setTitle(localized("Recovery", "復旧", "복구", "恢复", "還原"))
+                .setMessage(UiText.status(this, message))
                 .setCancelable(false)
                 .show();
     }
@@ -3328,23 +3332,21 @@ public class MainActivity extends ComponentActivity {
         RunDiagnostics.markPromptShown(this);
         String opening = Character.toUpperCase(reason.charAt(0)) + reason.substring(1);
         new MaterialAlertDialogBuilder(this)
-                .setTitle("Export the logs for a bug report?")
-                .setMessage(opening + ".\n\n"
-                        + "Export packs every log this app keeps - the exploit's"
-                        + " output, the device probe, the boot history and this"
-                        + " session - into one zip in Downloads/ChilletLab.\n\n"
-                        + "Then attach the zip to a new issue at "
-                        + "github.com/" + UpdateChecker.REPO + "/issues so the"
-                        + " profile can be fixed. Serials, IMEIs, MAC addresses"
-                        + " and 15-digit numbers are redacted.\n\n"
-                        + "Nothing is uploaded by the app itself.")
-                .setPositiveButton("Export logs", (d, w) -> exportLogs())
-                .setNegativeButton("Not now", null)
+                .setTitle(localized("Export the logs for a bug report?", "不具合報告用のログを保存しますか？", "버그 신고용 로그를 저장할까요?", "要导出故障报告日志吗？", "要匯出問題回報日誌嗎？"))
+                .setMessage(localized("The last run stopped: ", "前回の実行は停止しました：", "이전 실행이 중단되었습니다: ", "上次运行已停止：", "上次執行已停止：")
+                        + UiText.status(this, opening) + ".\n\n"
+                        + localized("Export packs every log this app keeps - the exploit's output, the device probe, the boot history and this session - into one zip in Downloads/ChilletLab.\n\nAttach that zip to a new issue at github.com/" + UpdateChecker.REPO + "/issues. Serials, IMEIs, MAC addresses and 15-digit numbers are redacted. Nothing is uploaded by the app itself.",
+                        "このアプリの実行ログ、端末情報、起動履歴を Downloads/ChilletLab の ZIP にまとめます。\n\nZIP を github.com/" + UpdateChecker.REPO + "/issues の新しい Issue に添付してください。シリアル番号、IMEI、MAC アドレスなどは伏せます。アプリからの自動送信はありません。",
+                        "실행 로그, 기기 정보, 부팅 기록을 Downloads/ChilletLab의 ZIP 파일로 묶습니다.\n\nZIP 파일을 github.com/" + UpdateChecker.REPO + "/issues의 새 이슈에 첨부하세요. 일련번호, IMEI, MAC 주소 등은 가립니다. 앱에서 자동 전송하지 않습니다.",
+                        "应用会将运行日志、设备信息和启动记录打包到 Downloads/ChilletLab 的 ZIP 文件中。\n\n请将 ZIP 附加到 github.com/" + UpdateChecker.REPO + "/issues 的新议题。序列号、IMEI、MAC 地址等会被隐藏。应用不会自动上传。",
+                        "應用程式會將執行日誌、裝置資訊與啟動記錄打包到 Downloads/ChilletLab 的 ZIP 檔案中。\n\n請將 ZIP 附加到 github.com/" + UpdateChecker.REPO + "/issues 的新 Issue。序號、IMEI、MAC 位址等會被隱藏。應用程式不會自動上傳。"))
+                .setPositiveButton(localized("Export logs", "ログを保存", "로그 저장", "导出日志", "匯出日誌"), (d, w) -> exportLogs())
+                .setNegativeButton(localized("Not now", "今はしない", "나중에", "暂不", "稍後"), null)
                 .show();
     }
 
     private void toast(String text) {
-        Toast.makeText(this, text, Toast.LENGTH_SHORT).show();
+        Toast.makeText(this, UiText.toast(this, text), Toast.LENGTH_SHORT).show();
     }
 
     private String localized(String en, String ja, String ko, String zhHans,
@@ -3491,8 +3493,8 @@ public class MainActivity extends ComponentActivity {
                     if (AutoRoot.isS948QBzk6()) {
                         suGranted = out.contains("TimerRoot Superuser: granted");
                         if (!suGranted)
-                            addLog("KernelSU is active; waiting for TimerRoot"
-                                    + " Superuser access before SUSFS activation.");
+                            addLog("KernelSU is active; the Shizuku service cannot"
+                                    + " see su, so SUSFS will use the app's own grant.");
                     }
                     addLog("Samsung chain complete");
                     ui.post(() -> {
@@ -3539,13 +3541,17 @@ public class MainActivity extends ComponentActivity {
 
     private void confirmKsu() {
         new MaterialAlertDialogBuilder(this)
-                .setTitle("Load KernelSU?")
-                .setMessage("Late-loads ksud through a fake credential.\n\n"
+                .setTitle(localized("Load KernelSU?", "KernelSU を読み込みますか？", "KernelSU를 로드할까요?", "要加载 KernelSU 吗？", "要載入 KernelSU 嗎？"))
+                .setMessage(localized("Late-loads ksud through a fake credential.\n\n"
                         + "- On success su works in u:r:ksu:s0\n"
                         + "- The parent process parks; reboot to clean up\n"
-                        + "- Do not use the device while it runs")
-                .setPositiveButton("Run", (d, w) -> runKsu())
-                .setNegativeButton("Cancel", null)
+                        + "- Do not use the device while it runs",
+                        "一時的に KernelSU を読み込みます。\n\n成功すると su が使えます。終了後は再起動で解除されます。実行中は端末を操作しないでください。",
+                        "KernelSU를 임시로 로드합니다.\n\n성공하면 su를 사용할 수 있습니다. 재부팅하면 해제됩니다. 실행 중에는 기기를 조작하지 마세요.",
+                        "临时加载 KernelSU。\n\n成功后可使用 su，重启后将失效。运行期间请勿操作设备。",
+                        "暫時載入 KernelSU。\n\n成功後可使用 su，重新啟動後將失效。執行期間請勿操作裝置。"))
+                .setPositiveButton(localized("Run", "実行", "실행", "运行", "執行"), (d, w) -> runKsu())
+                .setNegativeButton(GalaxyHomeUi.rootCancelLabel(this), null)
                 .show();
     }
 
@@ -4858,8 +4864,11 @@ public class MainActivity extends ComponentActivity {
         updateAutoRootUi();
         addLog("auto soft restart " + (enabled ? "enabled" : "disabled"));
         if (!enabled) {
-            toast("Android will not restart after root - modules load on the"
-                    + " next real reboot");
+            toast(localized("Android will not restart after root. Modules load on the next full reboot.",
+                    "root 後は Android を再起動しません。モジュールは次の通常再起動で読み込まれます。",
+                    "root 이후 Android가 재시작되지 않습니다. 모듈은 다음 전체 재부팅 시 로드됩니다.",
+                    "Root 后不会重启 Android。模块会在下次完整重启时加载。",
+                    "Root 後不會重新啟動 Android。模組會在下次完整重新啟動時載入。"));
         }
     }
 
@@ -4912,8 +4921,11 @@ public class MainActivity extends ComponentActivity {
         updateAutoRootUi();
         addLog("force profile " + (enabled ? "enabled" : "disabled"));
         if (enabled) {
-            toast("Mismatched profiles now run instead of being refused;"
-                    + " the exploit log records what it skipped");
+            toast(localized("Mismatched profiles can now run. Skipped steps are in the log.",
+                    "一致しないプロファイルも実行します。省略した処理はログに記録します。",
+                    "일치하지 않는 프로필도 실행합니다. 건너뛴 단계는 로그에 기록됩니다.",
+                    "现在也会运行不匹配的配置文件。跳过的步骤会记录在日志中。",
+                    "現在也會執行不相符的設定檔。略過的步驟會記錄於日誌。"));
         }
     }
 
@@ -4925,8 +4937,11 @@ public class MainActivity extends ComponentActivity {
             requestNotificationPermission();
             if (!BootStatusActivity.canStartDirectly(this)
                     && !fullScreenAllowed()) {
-                toast("Allow overlay or full-screen access, or the screen "
-                        + "cannot appear over the lock screen");
+                toast(localized("Allow overlay or full-screen access to show the boot screen over the lock screen.",
+                        "ロック画面上に起動画面を表示するには、重ねて表示または全画面通知を許可してください。",
+                        "잠금 화면 위에 부팅 화면을 표시하려면 오버레이 또는 전체 화면 알림을 허용하세요.",
+                        "要在锁屏上显示启动画面，请允许悬浮窗或全屏通知。",
+                        "要在鎖定畫面上顯示啟動畫面，請允許懸浮視窗或全螢幕通知。"));
             }
         }
     }
@@ -5492,9 +5507,16 @@ public class MainActivity extends ComponentActivity {
                         + " Use Share to attach it to a new issue at"
                         + " github.com/" + UpdateChecker.REPO + "/issues";
                 final String shown = message;
+                final String shownLocalized = saved.publicLocation()
+                        ? localized("Saved to Downloads/ChilletLab: ", "保存先 Downloads/ChilletLab：",
+                            "저장 위치 Downloads/ChilletLab: ", "已保存到 Downloads/ChilletLab：",
+                            "已儲存至 Downloads/ChilletLab：") + saved.name
+                        : localized("Saved in app storage: ", "アプリ内に保存しました：",
+                            "앱 저장소에 저장됨: ", "已保存到应用存储：", "已儲存至應用程式儲存空間：")
+                            + saved.name;
                 ui.post(() -> {
                     addLog(shown);
-                    showExportReady(shown, saved);
+                    showExportReady(shownLocalized, saved);
                 });
             } catch (Throwable t) {
                 final String failed = "log export failed: " + t;
@@ -5516,11 +5538,11 @@ public class MainActivity extends ComponentActivity {
     private void showExportReady(String message, LogBundle.Saved saved) {
         updateLogRunStatus();
         MaterialAlertDialogBuilder builder = new MaterialAlertDialogBuilder(this)
-                .setTitle("Log bundle ready")
-                .setMessage(message)
-                .setPositiveButton("Open new issue", (d, w) -> openNewIssue())
-                .setNegativeButton("Close", null);
-        builder.setNeutralButton("Share", (d, w) -> shareBundle(saved));
+                .setTitle(localized("Log bundle ready", "ログの保存が完了しました", "로그 저장 완료", "日志已打包", "日誌已打包"))
+                .setMessage(UiText.status(this, message))
+                .setPositiveButton(localized("Open new issue", "新しい Issue を開く", "새 이슈 열기", "打开新议题", "開啟新 Issue"), (d, w) -> openNewIssue())
+                .setNegativeButton(localized("Close", "閉じる", "닫기", "关闭", "關閉"), null);
+        builder.setNeutralButton(localized("Share", "共有", "공유", "分享", "分享"), (d, w) -> shareBundle(saved));
         builder.show();
     }
 

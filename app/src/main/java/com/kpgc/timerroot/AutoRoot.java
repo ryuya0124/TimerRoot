@@ -261,7 +261,9 @@ final class AutoRoot {
     }
 
     static boolean susfsEnabled(Context context) {
-        return prefs(context).getBoolean(KEY_SUSFS_ENABLED, true);
+        // A delayed kernel restart was observed after the first successful
+        // BZK6 load. Keep activation opt-in until that failure is understood.
+        return prefs(context).getBoolean(KEY_SUSFS_ENABLED, false);
     }
 
     static void setSusfsEnabled(Context context, boolean enabled) {

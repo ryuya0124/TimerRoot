@@ -1384,9 +1384,9 @@ public class AutoRootService extends Service {
         if (manager == null) {
             return;
         }
-        NotificationChannel channel = new NotificationChannel(CHANNEL, "Auto-root",
+        NotificationChannel channel = new NotificationChannel(CHANNEL, UiText.display(this, "Auto-root"),
                 NotificationManager.IMPORTANCE_LOW);
-        channel.setDescription("Boot-time root attempt state");
+        channel.setDescription(UiText.display(this, "Boot-time root attempt state"));
         channel.enableVibration(false);
         channel.setShowBadge(false);
         manager.createNotificationChannel(channel);
@@ -1396,8 +1396,8 @@ public class AutoRootService extends Service {
          * channel. Keep it silent: the screen is the point, not the alert.
          */
         NotificationChannel boot = new NotificationChannel(CHANNEL_BOOT,
-                "Boot status screen", NotificationManager.IMPORTANCE_HIGH);
-        boot.setDescription("Shows the auto-root progress over the lock screen");
+                UiText.display(this, "Boot status screen"), NotificationManager.IMPORTANCE_HIGH);
+        boot.setDescription(UiText.display(this, "Shows the auto-root progress over the lock screen"));
         boot.setSound(null, null);
         boot.enableVibration(false);
         boot.setShowBadge(false);
@@ -1415,9 +1415,9 @@ public class AutoRootService extends Service {
         Notification.Builder builder = new Notification.Builder(this,
                 fullScreen ? CHANNEL_BOOT : CHANNEL)
                 .setSmallIcon(android.R.drawable.stat_notify_sync)
-                .setContentTitle(title)
-                .setContentText(text)
-                .setStyle(new Notification.BigTextStyle().bigText(text))
+                .setContentTitle(UiText.display(this, title))
+                .setContentText(UiText.status(this, text))
+                .setStyle(new Notification.BigTextStyle().bigText(UiText.status(this, text)))
                 .setContentIntent(open)
                 .setOnlyAlertOnce(true)
                 .setOngoing(ongoing);
@@ -1427,7 +1427,7 @@ public class AutoRootService extends Service {
                     .setVisibility(Notification.VISIBILITY_PUBLIC);
         }
         if (AutoRoot.bootUiWanted(this) || AutoRoot.bootUiSkippedAfterRestart(this)) {
-            builder.addAction(new Notification.Action.Builder(null, "Status",
+            builder.addAction(new Notification.Action.Builder(null, UiText.display(this, "Status"),
                     BootStatusActivity.pendingIntent(this)).build());
         }
         if (ongoing) {
@@ -1435,7 +1435,7 @@ public class AutoRootService extends Service {
                     new Intent(this, AutoRootService.class)
                             .setAction(ACTION_STOP),
                     PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-            builder.addAction(new Notification.Action.Builder(null, "Stop", stop).build());
+            builder.addAction(new Notification.Action.Builder(null, UiText.display(this, "Stop"), stop).build());
         }
         return builder.build();
     }
