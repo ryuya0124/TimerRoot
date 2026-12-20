@@ -55,8 +55,8 @@ android {
         applicationId 'com.kpgc.timerroot'
         minSdk 30
         targetSdk 36
-        versionCode 81
-        versionName '0.61.14'
+        versionCode 82
+        versionName '0.61.15'
     }
 
     buildFeatures {
