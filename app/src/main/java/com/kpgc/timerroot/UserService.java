@@ -796,8 +796,8 @@ public class UserService extends IUserService.Stub {
         }
     }
 
-    private static boolean bzk6HasSafeControlProbe() {
-        byte[] marker = "KSU_CONTROL_PROBE_V1".getBytes(StandardCharsets.US_ASCII);
+    private static boolean bzk6HasMarker(String text) {
+        byte[] marker = text.getBytes(StandardCharsets.US_ASCII);
         try (InputStream in = new FileInputStream(BZK6_BIN)) {
             byte[] buf = new byte[1 << 16];
             int carry = 0;
@@ -816,7 +816,8 @@ public class UserService extends IUserService.Stub {
     private String bzk6ControlInfo() {
         // Older binaries treat an unknown argument as an exploit mode.
         // Inspect the bytes before executing this read-only probe.
-        if (!new File(BZK6_BIN).canExecute() || !bzk6HasSafeControlProbe())
+        if (!new File(BZK6_BIN).canExecute() ||
+                !bzk6HasMarker("KSU_CONTROL_PROBE_V1"))
             return "";
         return execOutTimeout(BZK6_BIN + " ksucontrol", 5000);
     }
@@ -858,6 +859,15 @@ public class UserService extends IUserService.Stub {
         if (!new File(BZK6_BIN).canExecute() || !new File(BZK6_HELPER).isFile()
                 || !new File(BZK6_DFROOT_MODULE).isFile())
             return "root shell failed: BZK6 assets not prepared";
+        // An older binary treats an unknown argument as an exploit mode.
+        // Require this exact probe marker before running the read-only check.
+        if (!bzk6HasMarker("HOLDER_CGROUP_LAYOUT"))
+            return "root shell failed: BZK6 assets are outdated; prepare again";
+        String holderLayout = execOutTimeout(BZK6_BIN + " cgroupcheck", 5000);
+        if (!holderLayout.contains("HOLDER_CGROUP_LAYOUT source=/system/") ||
+                !holderLayout.contains("target_uid=1000"))
+            return "root shell failed: safe holder cgroup is unavailable\n"
+                    + holderLayout;
         if (!BZK6_DFROOT_SHA256.equals(sha256Hex(new File(BZK6_DFROOT_MODULE))))
             return "root shell failed: BZK6 DFRoot module hash mismatch";
         try (RandomAccessFile marker = new RandomAccessFile(BZK6_MANAGER, "r")) {
@@ -897,6 +907,10 @@ public class UserService extends IUserService.Stub {
                             : "root shell failed: KernelSU driver does not match "
                                     + "selected manager\n" + tail;
                 }
+                if (tail.contains("KERNELSU_HOLDER_UNSAFE") ||
+                        tail.contains("HOLDER_CGROUP_UNSAFE"))
+                    return "root shell unsafe: holder could not leave the ADB "
+                            + "service cgroup; reboot before trying again\n" + tail;
                 if (!bzk6Process.isAlive()) break;
                 if (tail.contains("KERNELSU_MISSING") ||
                         tail.contains("umh critical state not committed")) break;

@@ -1437,8 +1437,92 @@ static long now_ms(void)
 
 static void drain_spray(int fake);
 
+/* Android init kills adbd's entire cgroup on USB configuration changes.
+ * setsid() changes the POSIX session, not the cgroup.  A holder with stale
+ * timer children must leave that service cgroup once it obtains uid 0. */
+static int read_unified_cgroup(char *path, size_t capacity)
+{
+    FILE *f = fopen("/proc/self/cgroup", "r");
+    char line[256];
+    int found = 0;
+
+    if (!f)
+        return -1;
+    while (fgets(line, sizeof(line), f))
+    {
+        if (strncmp(line, "0::", 3))
+            continue;
+        size_t length = strcspn(line + 3, "\r\n");
+        if (!length || length >= capacity)
+            break;
+        memcpy(path, line + 3, length);
+        path[length] = '\0';
+        found = 1;
+        break;
+    }
+    fclose(f);
+    if (!found)
+        errno = EINVAL;
+    return found ? 0 : -1;
+}
+
+static int detach_held_zombies_from_adbd(void)
+{
+    static const char safe_group[] = "/system/uid_0";
+    static const char safe_procs[] =
+        "/sys/fs/cgroup/system/uid_0/cgroup.procs";
+    static int detached_logged;
+    static int failure_logged;
+    char before[128] = "unknown", after[128], pid[32];
+    int fd, length, saved_errno;
+
+    if (!g_held)
+        return 0;
+    if (getuid() != 0 || geteuid() != 0)
+    {
+        errno = EPERM;
+        goto failed;
+    }
+    if (read_unified_cgroup(before, sizeof(before)))
+        goto failed;
+    if (strcmp(before, safe_group))
+    {
+        length = snprintf(pid, sizeof(pid), "%ld\n", (long)getpid());
+        if (length <= 0 || length >= (int)sizeof(pid))
+            goto failed;
+        fd = open(safe_procs, O_WRONLY | O_CLOEXEC);
+        if (fd < 0)
+            goto failed;
+        if (write_nointr(fd, pid, (size_t)length) != length)
+        {
+            saved_errno = errno;
+            close(fd);
+            errno = saved_errno;
+            goto failed;
+        }
+        close(fd);
+    }
+    if (read_unified_cgroup(after, sizeof(after)) ||
+        strcmp(after, safe_group))
+        goto failed;
+    if (!detached_logged++)
+        logf("HOLDER_CGROUP_DETACHED pid=%ld from=%s to=%s\n",
+             (long)getpid(), before, after);
+    return 0;
+
+failed:
+    saved_errno = errno;
+    if (!failure_logged++)
+        logf("HOLDER_CGROUP_UNSAFE pid=%ld uid=%ld euid=%ld "
+             "source=%s errno=%d\n", (long)getpid(), (long)getuid(),
+             (long)geteuid(), before, saved_errno);
+    return -1;
+}
+
 static void park_forever(const char *why)
 {
+    if (g_held && getuid() == 0)
+        (void)detach_held_zombies_from_adbd();
     logf("[!] %s -- parking without reap (zombie held)\n", why);
     fflush(stdout);
     /*
@@ -1475,9 +1559,9 @@ static void park_forever(const char *why)
      * the drain just freed and the allocator already handed out again.
      * That use-after-free write corrupts arbitrary live kernel data
      * (observed: system-wide app kills, damaged on-disk file metadata,
-     * panic).  Detach into our own session and ignore the catchable
-     * termination signals; only SIGKILL or the reboot that reverts
-     * everything may end this holder.
+     * panic).  Detach from the adbd cgroup after obtaining uid 0, then
+     * detach the POSIX session and ignore catchable termination signals.
+     * Neither setsid nor the OOM score prevents init's cgroup SIGKILL.
      */
     signal(SIGTERM, SIG_IGN);
     signal(SIGHUP, SIG_IGN);
@@ -1668,7 +1752,7 @@ static int verify_ksu_control(void)
         close(oomfd);
         (void)setpriority(PRIO_PROCESS, 0, -20);
         (void)prctl(PR_SET_NAME, "s25-root-holder", 0, 0, 0);
-        logf("[+] held-zombie holder protected uid=%d euid=%d "
+        logf("[+] held-zombie holder OOM-protected uid=%d euid=%d "
              "oom_score_adj=-1000\n", getuid(), geteuid());
     }
     close(fd);
@@ -3722,6 +3806,18 @@ int main(int argc, char **argv)
         logf("KSU_CONTROL_PROBE_V1\n");
         return verify_ksu_control() == 0 ? 0 : 1;
     }
+    if (argc > 1 && !strcmp(argv[1], "cgroupcheck"))
+    {
+        char path[128];
+        struct stat st;
+        if (read_unified_cgroup(path, sizeof(path)) ||
+            stat("/sys/fs/cgroup/system/uid_0/cgroup.procs", &st))
+            return 1;
+        logf("HOLDER_CGROUP_LAYOUT source=%s target_uid=%ld "
+             "target_gid=%ld mode=%#o\n", path, (long)st.st_uid,
+             (long)st.st_gid, st.st_mode & 07777);
+        return 0;
+    }
     if (argc > 1 && !strcmp(argv[1], "pincheck"))
         return marker_pin_check();
     if (argc > 1 && !strcmp(argv[1], "wait"))
@@ -4404,6 +4500,7 @@ int main(int argc, char **argv)
                     unsigned char zero = 0;
                     char queued = 0;
                     int ready = 0;
+                    int holder_unsafe = 0;
 
                     if (*(unsigned long long *)(port + 0x28) != 0 ||
                         *(unsigned int *)(port + 0x58) != 0)
@@ -4539,12 +4636,20 @@ int main(int argc, char **argv)
                         park_forever("PTY restored pipe validation failed");
                     close(pf[0]);
                     close(pf[1]);
+                    if (ready && g_umh_ksu &&
+                        detach_held_zombies_from_adbd())
+                    {
+                        holder_unsafe = 1;
+                        ready = 0;
+                    }
                     if (ready && g_umh_ksu)
                         logf(validate_root_proof() ?
                                  "KERNELSU_PROOF_VALIDATED\n" :
                                  "KERNELSU_CONTROL_VALIDATED\n");
                     else if (ready)
                         logf("ROOT_PROOF_VALIDATED\n");
+                    else if (holder_unsafe)
+                        logf("KERNELSU_HOLDER_UNSAFE\n");
                     else
                         logf(g_umh_ksu ? "KERNELSU_MISSING\n" :
                                            "PTY_HELPER_COMPLETED_WITHOUT_PROOF\n");
@@ -4888,6 +4993,7 @@ int main(int argc, char **argv)
             }
             {
                 int ready = 0;
+                int holder_unsafe = 0;
                 unsigned long long orig = g_pipe_bufs;
                 unsigned long long head[2] = {0, 0};
                 unsigned char restored = 0xff;
@@ -4959,11 +5065,19 @@ int main(int argc, char **argv)
                     park_forever("umh restored pipe validation failed");
                 close(pf[0]);
                 close(pf[1]);
+                if (ready && g_umh_ksu &&
+                    detach_held_zombies_from_adbd())
+                {
+                    holder_unsafe = 1;
+                    ready = 0;
+                }
                 if (ready && validate_root_proof())
                     logf(g_umh_ksu ? "KERNELSU_PROOF_VALIDATED\n" :
                                      "ROOT_PROOF_VALIDATED\n");
                 else if (ready && g_umh_ksu && verify_ksu_control() == 0)
                     logf("KERNELSU_CONTROL_VALIDATED\n");
+                else if (holder_unsafe)
+                    logf("KERNELSU_HOLDER_UNSAFE\n");
                 else
                     logf(g_umh_ksu ? "KERNELSU_MISSING\n" :
                                      "UMHPIPE_MISSING\n");
