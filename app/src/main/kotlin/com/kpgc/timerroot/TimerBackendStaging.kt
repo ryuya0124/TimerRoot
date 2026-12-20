@@ -31,15 +31,15 @@ object TimerBackendStaging {
     @JvmStatic
     fun prepare(context: Context, variant: String, managerPackage: String): String? = try {
         val (asset, hash) = when (variant) {
-            GalaxyBackendPolicy.NEXT5 -> "kernelsu-next-uapi5.ksud" to NEXT5_HASH
-            GalaxyBackendPolicy.NEXT -> "kernelsu-next.ksud" to NEXT7_HASH
-            GalaxyBackendPolicy.OFFICIAL -> "kernelsu.ksud" to KSU_HASH
+            GalaxyBackendPolicy.NEXT5 -> "bzk6/kernelsu-next-uapi5.ksud" to NEXT5_HASH
+            GalaxyBackendPolicy.NEXT -> "bzk6/kernelsu-next.ksud" to NEXT7_HASH
+            GalaxyBackendPolicy.OFFICIAL -> "samsung/libksud-kernelsu.so" to KSU_HASH
             else -> throw IllegalArgumentException("Unsupported backend: $variant")
         }
         val de = context.createDeviceProtectedStorageContext()
         val base = de.filesDir.parentFile ?: error("Device-protected storage unavailable")
         stage(context, "bzk6/timer-bootstrap", File(base, "bootstrap"), null)
-        stage(context, "bzk6/$asset", File(base, "ksud"), hash)
+        stage(context, asset, File(base, "ksud"), hash)
         File(base, "pinned_backend").apply {
             if (!exists() && !createNewFile()) error("Backend marker unavailable")
         }
