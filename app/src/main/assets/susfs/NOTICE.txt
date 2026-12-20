@@ -1,4 +1,4 @@
 Samsung adaptation of inforcqb/susfs4ksu-for-lkm, GPL-2.0.
-Corresponding source and build manifest: Root-My-Galaxy-Ultra tag 1.4.18,
+Corresponding source and build manifest: Root-My-Galaxy-Ultra tag 1.4.19,
 backends/susfs/source.tar.gz and backends/susfs/build-manifest.json.
 Source commit: 4ccc6e349c14e3116a0115950450b1a7d76ab545.
