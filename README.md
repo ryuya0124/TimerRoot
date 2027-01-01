@@ -41,7 +41,7 @@ Samsungプロファイル経路は、収録する85件の機種・ファーム�
 
 S26 Ultra/BZK6では、設定の「復旧」で起動時のモジュール無効化を選べます。各モジュールに通常の `disable` ファイルを作り、削除はしません。「全モジュールを無効化」も利用できます。root起動時には、モジュールのマウント前に純正 `file_contexts` を確認して `restorecon -R /data/media` を実行します。キャッシュ一致時はOSが走査をスキップし、再走査中は画面に表示します。
 
-Next 3.5.0以上では同梱SuSFSを読み込まず、[外部SuSFS 2.4.0-r9](https://github.com/inforcqb/susfs4ksu-for-lkm/releases/tag/v2.4.0-r9)を案内します。Galaxy S26 Ultra/BZK6では外部モジュールのロード失敗（KallRecon `NO_LAYOUT`）を確認しており、現在不安定です。[調査記録](docs/s948q-bzk6-susfs-incident.md)も参照してください。
+Next 3.5.0以上では同梱SuSFSを読み込まず、[外部SuSFS 2.4.0-r9](https://github.com/inforcqb/susfs4ksu-for-lkm/releases/tag/v2.4.0-r9)を案内します。Galaxy S26 Ultra/BZK6では外部モジュールのロード失敗（KallRecon `NO_LAYOUT`）を確認しており、現在不安定です。[外部モジュールの調査記録](docs/s948q-bzk6-external-susfs-r9.md)も参照してください。
 
 問題が起きたらログ画面から**ZIPを書き出し**、[Issue](https://github.com/ryuya0124/TimerRoot/issues)に添付してください。
 
