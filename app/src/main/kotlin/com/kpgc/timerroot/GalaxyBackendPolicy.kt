@@ -8,7 +8,7 @@ import java.security.MessageDigest
 /** The manager and embedded driver must be a reviewed pair on BZK6. */
 object GalaxyBackendPolicy {
     const val NEXT = "com.rifsxd.ksunext"
-    const val NEXT5 = "com.rifsxd.ksunext#uapi5"
+    const val NEXT_SPOOFED = "com.rifsxd.ksunext#spoofed"
     const val OFFICIAL = "me.weishu.kernelsu"
     private const val NEXT_SIGNER_SHA256 =
         "79e590113c4c4c0c222978e413a5faa801666957b1212a328e46c00c69821bf7"
@@ -23,14 +23,16 @@ object GalaxyBackendPolicy {
 
     @JvmStatic
     fun inspect(context: Context, packageName: String): Status {
-        require(packageName == NEXT || packageName == NEXT5 || packageName == OFFICIAL)
+        require(packageName == NEXT || packageName == NEXT_SPOOFED ||
+            packageName == OFFICIAL)
         val label = when (packageName) {
-            NEXT5 -> "KernelSU-Next · UAPI 5"
-            NEXT -> "KernelSU-Next · UAPI 7"
+            NEXT_SPOOFED -> "KernelSU-Next · 3.5.0+ (spoofed)"
+            NEXT -> "KernelSU-Next · 3.5.0+"
             else -> "KernelSU"
         }
         val pm = context.packageManager
-        val installedPackage = if (packageName == NEXT5) NEXT else packageName
+        val installedPackage = if (packageName == NEXT_SPOOFED)
+            NEXT else packageName
         val standard = try {
             pm.getPackageInfo(installedPackage, 0)
         } catch (_: PackageManager.NameNotFoundException) {
@@ -40,15 +42,19 @@ object GalaxyBackendPolicy {
             val code = info.longVersionCode
             val version = info.versionName ?: "unknown"
             val compatible = when (packageName) {
-                NEXT5 -> code == 33355L && version == "v3.4.2"
-                NEXT -> (code == 33763L || code == 33764L) &&
-                    version.removePrefix("v").startsWith("3.4.2")
+                NEXT, NEXT_SPOOFED -> code >= 33808L && nextVersionAtLeast350(version)
                 else -> (code == 32767L || code == 32772L) &&
                     version.removePrefix("v").startsWith("3.3.2")
             }
             Status(installedPackage, label, version, code, compatible)
         }
-        if (standardStatus?.compatible == true || packageName == OFFICIAL) {
+        if (packageName != NEXT_SPOOFED &&
+            (standardStatus?.compatible == true || packageName == OFFICIAL)) {
+            return standardStatus ?: Status(installedPackage, label, "not installed", 0L, false)
+        }
+        // UAPI 7 has a separate UI choice for the randomized package. Never
+        // turn an explicit standard-manager selection into the spoofed app.
+        if (packageName == NEXT) {
             return standardStatus ?: Status(installedPackage, label, "not installed", 0L, false)
         }
 
@@ -57,8 +63,6 @@ object GalaxyBackendPolicy {
         var spoofed: PackageInfo? = null
         for (candidate in pm.getInstalledPackages(0)) {
             if (candidate.packageName == NEXT || !spoofedVersion(candidate)) continue
-            if (packageName == NEXT5 && candidate.longVersionCode != 33355L) continue
-            if (packageName == NEXT && candidate.longVersionCode == 33355L) continue
             val signed = try {
                 pm.getPackageInfo(candidate.packageName,
                     PackageManager.GET_SIGNING_CERTIFICATES)
@@ -76,15 +80,26 @@ object GalaxyBackendPolicy {
             return Status(spoofed.packageName, label, spoofed.versionName ?: "unknown",
                 spoofed.longVersionCode, true)
         }
-        return standardStatus ?: Status(installedPackage, label, "not installed", 0L, false)
+        return if (packageName == NEXT_SPOOFED)
+            Status(installedPackage, label, "not installed", 0L, false)
+        else standardStatus ?: Status(installedPackage, label, "not installed", 0L, false)
     }
 
     private fun spoofedVersion(info: PackageInfo): Boolean {
         val version = info.versionName ?: return false
         val code = info.longVersionCode
-        return code == 33355L && version == "v3.4.2-spoofed" ||
-            (code == 33763L || code == 33764L) &&
-            version.startsWith("v3.4.2-") && version.endsWith("-spoofed")
+        return code >= 33808L && version.endsWith("-spoofed") &&
+                nextVersionAtLeast350(version)
+    }
+
+    internal fun nextVersionAtLeast350(name: String): Boolean {
+        val match = Regex("^v?(\\d+)\\.(\\d+)\\.(\\d+)(?:[-+].*)?$").matchEntire(name)
+            ?: return false
+        val (major, minor, patch) = match.destructured
+        val m = major.toIntOrNull() ?: return false
+        val n = minor.toIntOrNull() ?: return false
+        val p = patch.toIntOrNull() ?: return false
+        return m > 3 || m == 3 && (n > 5 || n == 5 && p >= 0)
     }
 
     private fun officialNextSigner(info: PackageInfo): Boolean {
@@ -108,13 +123,10 @@ object GalaxyBackendPolicy {
     fun problem(context: Context, packageName: String): String? {
         val status = inspect(context, packageName)
         if (status.compatible) return null
-        return if (packageName == NEXT && status.installedCode == 33355L) {
-            "This manager has UAPI 5. Select KernelSU-Next UAPI 5, or install a UAPI 7 CI manager."
-        } else if (packageName == NEXT5 &&
-            (status.installedCode == 33763L || status.installedCode == 33764L)) {
-            "This manager has UAPI 7. Select KernelSU-Next UAPI 7, or install v3.4.2 (33355)."
-        } else if (status.installedCode == 0L) {
+        return if (status.installedCode == 0L) {
             "Install the selected ${status.label} manager first ($packageName)"
+        } else if (packageName != OFFICIAL) {
+            "KernelSU-Next 3.5.0 or newer (33808+) is required; installed ${status.installedVersion} (${status.installedCode})"
         } else {
             "${status.label} ${status.installedVersion} (${status.installedCode}) is not a reviewed manager version for this Galaxy backend"
         }

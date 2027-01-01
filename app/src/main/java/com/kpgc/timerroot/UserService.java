@@ -103,14 +103,10 @@ public class UserService extends IUserService.Stub {
     static final int MAX_CONF_BYTES = 16384;
     /** Staged diabl0w/KernelSU ksud bundled in the APK for the Samsung chain. */
     private static final String SAMSUNG_ASSET = "assets/samsung/libksud.so";
-    private static final String S948Q_NEXT_ASSET = "assets/samsung/libksud-next.so";
-    private static final String S948Q_NEXT_UAPI5_ASSET =
-            "assets/samsung/libksud-next-uapi5.so";
+    private static final String S948Q_NEXT_350_ASSET = "assets/samsung/libksud-next-350.so";
     private static final String S948Q_KSU_ASSET = "assets/samsung/libksud-kernelsu.so";
-    private static final String S948Q_NEXT_SHA256 =
-            "fa15ff4226cf972396810f7d2d949c817b9dc459e2cf12793cc7a161c0f58c59";
-    private static final String S948Q_NEXT_UAPI5_SHA256 =
-            "fd768d8165db2c4bc397c90c4ec8f017a1126f541434ecf8a2f4d329e4052dd3";
+    private static final String S948Q_NEXT_350_SHA256 =
+            "764517878d3c60fc6f0eec2338207a36b11956a8c9da759d8b1355f8032c360b";
     private static final String S948Q_KSU_SHA256 =
             "ab76887f0e45cf68ed886897950493fad6a131693820eec55f6c58ebc355fe95";
     private static final String BZK6_BIN = "/data/local/tmp/timer-bzk6-probe";
@@ -248,32 +244,19 @@ public class UserService extends IUserService.Stub {
     @Override
     public void setManagerPackage(String packageName) {
         if (!AutoRoot.isS948QBzk6()) return;
-        if (AutoRoot.SAMSUNG_MANAGER_PACKAGE.equals(packageName)) {
-            managerUapi = 7;
-        } else if (AutoRoot.S948Q_NEXT_MANAGER_PACKAGE.equals(packageName)) {
-            try {
-                long code = serviceContext.getPackageManager()
-                        .getPackageInfo(packageName, 0).getLongVersionCode();
-                managerUapi = code == 33355 ? 5 : 7;
-            } catch (Throwable ignored) {
-                managerUapi = 7;
-            }
-        } else {
-            android.content.Context context = serviceContext;
-            GalaxyBackendPolicy.Status next5 = context == null ? null
-                    : GalaxyBackendPolicy.inspect(context, GalaxyBackendPolicy.NEXT5);
-            GalaxyBackendPolicy.Status next7 = context == null ? null
-                    : GalaxyBackendPolicy.inspect(context, GalaxyBackendPolicy.NEXT);
-            if (next5 != null && next5.getCompatible()
-                    && packageName.equals(next5.getPackageName())) {
-                managerUapi = 5;
-            } else if (next7 != null && next7.getCompatible()
-                    && packageName.equals(next7.getPackageName())) {
-                managerUapi = 7;
-            } else {
-                throw new IllegalArgumentException("unsupported Galaxy manager");
-            }
-        }
+        android.content.Context context = serviceContext;
+        if (context == null) throw new IllegalStateException("Galaxy service context unavailable");
+        GalaxyBackendPolicy.Status official = GalaxyBackendPolicy.inspect(context,
+                GalaxyBackendPolicy.OFFICIAL);
+        GalaxyBackendPolicy.Status next = GalaxyBackendPolicy.inspect(context,
+                GalaxyBackendPolicy.NEXT);
+        GalaxyBackendPolicy.Status spoofed = GalaxyBackendPolicy.inspect(context,
+                GalaxyBackendPolicy.NEXT_SPOOFED);
+        boolean supported = official.getCompatible() && packageName.equals(official.getPackageName())
+                || next.getCompatible() && packageName.equals(next.getPackageName())
+                || spoofed.getCompatible() && packageName.equals(spoofed.getPackageName());
+        if (!supported) throw new IllegalArgumentException("unsupported Galaxy manager");
+        managerUapi = 7;
         managerPackage = packageName;
         Log.i(TAG, "Galaxy manager=" + packageName + " UAPI=" + managerUapi);
     }
@@ -285,8 +268,7 @@ public class UserService extends IUserService.Stub {
     }
 
     private static String selectedBackendVariant() {
-        return AutoRoot.S948Q_NEXT_MANAGER_PACKAGE.equals(selectedBackendPackage())
-                && managerUapi == 5 ? GalaxyBackendPolicy.NEXT5 : selectedBackendPackage();
+        return selectedBackendPackage();
     }
 
     /**
@@ -657,13 +639,11 @@ public class UserService extends IUserService.Stub {
         boolean galaxy = AutoRoot.isS948QBzk6();
         String asset = galaxy
                 ? (AutoRoot.SAMSUNG_MANAGER_PACKAGE.equals(managerPackage)
-                    ? S948Q_KSU_ASSET : managerUapi == 5
-                        ? S948Q_NEXT_UAPI5_ASSET : S948Q_NEXT_ASSET)
+                    ? S948Q_KSU_ASSET : S948Q_NEXT_350_ASSET)
                 : SAMSUNG_ASSET;
         String expected = galaxy
                 ? (AutoRoot.SAMSUNG_MANAGER_PACKAGE.equals(managerPackage)
-                    ? S948Q_KSU_SHA256 : managerUapi == 5
-                        ? S948Q_NEXT_UAPI5_SHA256 : S948Q_NEXT_SHA256)
+                    ? S948Q_KSU_SHA256 : S948Q_NEXT_350_SHA256)
                 : null;
         ZipEntry entry = zf.getEntry(asset);
         if (entry == null) {
@@ -712,8 +692,7 @@ public class UserService extends IUserService.Stub {
     private boolean ensureSamsungKsud() {
         String expected = AutoRoot.isS948QBzk6()
                 ? (AutoRoot.SAMSUNG_MANAGER_PACKAGE.equals(managerPackage)
-                    ? S948Q_KSU_SHA256 : managerUapi == 5
-                        ? S948Q_NEXT_UAPI5_SHA256 : S948Q_NEXT_SHA256)
+                    ? S948Q_KSU_SHA256 : S948Q_NEXT_350_SHA256)
                 : null;
         if (new File(KSUD).isFile()
                 && (expected == null || expected.equals(sha256Hex(new File(KSUD))))) {
@@ -832,7 +811,7 @@ public class UserService extends IUserService.Stub {
         int flags = Integer.parseInt(match.group(2), 16);
         if ((flags & 5) != 5) return false;
         return AutoRoot.S948Q_NEXT_MANAGER_PACKAGE.equals(selectedBackendPackage())
-                ? version == (managerUapi == 5 ? 33390 : 33763)
+                ? version == 33808
                 : version == 32767 || version == 32769 || version == 32772;
     }
 
@@ -841,6 +820,21 @@ public class UserService extends IUserService.Stub {
         return "root shell ready; KernelSU active (BZK6 PTY)\n"
                 + "TimerRoot Superuser: "
                 + (granted ? "granted" : "permission needed") + "\n" + tail;
+    }
+
+    private String bzk6ResultAfterUnsafeHolder(String tail) {
+        // The PTY holder can fail its cgroup handoff after the queued kernel
+        // work has already loaded KernelSU. Query the live control interface
+        // instead of reporting that uid 0 was never reached.
+        String control = bzk6ControlInfo();
+        if (control.contains("KSU control verified")
+                && bzk6DriverMatchesSelection(control)) {
+            return bzk6Success(control)
+                    + "\nWarning: PTY holder could not leave the ADB service cgroup."
+                    + " Reboot before another native attempt.\n" + tail;
+        }
+        return "root shell unsafe: holder could not leave the ADB "
+                + "service cgroup; reboot before trying again\n" + tail;
     }
 
     @Override
@@ -909,8 +903,7 @@ public class UserService extends IUserService.Stub {
                 }
                 if (tail.contains("KERNELSU_HOLDER_UNSAFE") ||
                         tail.contains("HOLDER_CGROUP_UNSAFE"))
-                    return "root shell unsafe: holder could not leave the ADB "
-                            + "service cgroup; reboot before trying again\n" + tail;
+                    return bzk6ResultAfterUnsafeHolder(tail);
                 if (!bzk6Process.isAlive()) break;
                 if (tail.contains("KERNELSU_MISSING") ||
                         tail.contains("umh critical state not committed")) break;
@@ -920,6 +913,12 @@ public class UserService extends IUserService.Stub {
                     tail.contains("KERNELSU_CONTROL_VALIDATED")) &&
                     bzk6DriverMatchesSelection(tail))
                 return bzk6Success(tail);
+            // A late-load can complete after the PTY process reports a
+            // holder error. The live UAPI control probe is the final check.
+            String control = bzk6ControlInfo();
+            if (control.contains("KSU control verified")
+                    && bzk6DriverMatchesSelection(control))
+                return bzk6Success(control) + "\n" + tail;
             return "root shell failed\n" + bzk6LogTail();
         } catch (Throwable t) {
             return "root shell failed: " + t + "\n" + bzk6LogTail();

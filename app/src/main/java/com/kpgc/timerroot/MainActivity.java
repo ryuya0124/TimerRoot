@@ -384,6 +384,10 @@ public class MainActivity extends ComponentActivity {
             }
             @Override public void checkSusfs() { checkSusfsStatus(); }
             @Override public void activateSusfs() { MainActivity.this.activateSusfs(); }
+            @Override public void openSusfs() {
+                startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(
+                        "https://github.com/inforcqb/susfs4ksu-for-lkm/releases/tag/v2.4.0-r9")));
+            }
             @Override public void openManager() {
                 Intent intent = getPackageManager().getLaunchIntentForPackage(
                         AutoRoot.s948qActualManager(MainActivity.this));
@@ -2318,7 +2322,8 @@ public class MainActivity extends ComponentActivity {
         updateUpdateUi();
         maybeAutoCheckUpdates();
         refreshDetails();
-        if (SusfsSupport.supported() && service != null) checkSusfsStatus();
+        if (SusfsSupport.supported() && service != null && !usingExternalSusfs())
+            checkSusfsStatus();
         // A boot failure is recorded with no UI to show it on, so the prompt it
         // arms is picked up here as well as at launch. A no-op unless a run
         // since the last time actually armed one.
@@ -2361,7 +2366,8 @@ public class MainActivity extends ComponentActivity {
         boolean shizuku = safePing();
         if ("active".equals(ksu)) {
             statusTitle.setText("Jailbreak mode");
-            statusSubtitle.setText(AutoRoot.isS948QBzk6() && !suGranted && !susfsActive
+            statusSubtitle.setText(AutoRoot.isS948QBzk6() && !usingExternalSusfs()
+                    && !suGranted && !susfsActive
                     ? "KernelSU loaded · checking SUSFS access"
                     : "KernelSU loaded · su in u:r:ksu:s0 · gone after reboot");
             styleStatus(cOnPrimaryContainer, cOnPrimaryContainer);
@@ -2418,9 +2424,10 @@ public class MainActivity extends ComponentActivity {
                 managerSummary(GalaxyBackendPolicy.inspect(this,
                         GalaxyBackendPolicy.NEXT)),
                 managerSummary(GalaxyBackendPolicy.inspect(this,
-                        GalaxyBackendPolicy.NEXT5)),
+                        GalaxyBackendPolicy.NEXT_SPOOFED)),
                 managerSummary(GalaxyBackendPolicy.inspect(this,
                         GalaxyBackendPolicy.OFFICIAL)),
+                usingExternalSusfs(),
                 AutoRoot.susfsEnabled(this), susfsChecked, susfsActive,
                 susfsCheckInProgress.get(), susfsActivationInProgress.get(),
                 "active".equals(ksu),
@@ -2441,8 +2448,16 @@ public class MainActivity extends ComponentActivity {
                 + (status.getCompatible() ? " · compatible" : " · unsupported version");
     }
 
+    private boolean usingExternalSusfs() {
+        String selected = AutoRoot.s948qManager(this);
+        return (GalaxyBackendPolicy.NEXT.equals(selected) ||
+                GalaxyBackendPolicy.NEXT_SPOOFED.equals(selected)) &&
+                GalaxyBackendPolicy.inspect(this, selected)
+                        .getInstalledCode() >= 33808L;
+    }
+
     private void checkSusfsStatus() {
-        if (!SusfsSupport.supported() || service == null
+        if (!SusfsSupport.supported() || usingExternalSusfs() || service == null
                 || susfsActivationInProgress.get()
                 || !susfsCheckInProgress.compareAndSet(false, true)) return;
         ui.post(this::publishGalaxyUi);
@@ -2466,7 +2481,7 @@ public class MainActivity extends ComponentActivity {
     }
 
     private void activateSusfs() {
-        if (!SusfsSupport.supported() || service == null
+        if (!SusfsSupport.supported() || usingExternalSusfs() || service == null
                 || rootRunInProgress.get() || susfsCheckInProgress.get()
                 || !susfsChecked || susfsActive) return;
         startSusfsActivation(false);
@@ -2474,7 +2489,7 @@ public class MainActivity extends ComponentActivity {
 
     /** Catch up after the native success marker, using the app's own su mount. */
     private void maybeAutoActivateSusfs() {
-        if (!AutoRoot.susfsEnabled(this) || !SusfsSupport.supported()
+        if (!AutoRoot.susfsEnabled(this) || !SusfsSupport.supported() || usingExternalSusfs()
                 || service == null || susfsActive
                 || rootRunInProgress.get() || susfsAutoAttempted.get()
                 || GalaxyRunState.safeStatus(this).getPhase()
@@ -3517,7 +3532,7 @@ public class MainActivity extends ComponentActivity {
                 rootRunStage = "";
                 ui.post(() -> {
                     publishGalaxyUi();
-                    if (rootOpen && SusfsSupport.supported()) {
+                    if (rootOpen && SusfsSupport.supported() && !usingExternalSusfs()) {
                         checkSusfsStatus();
                         if (AutoRoot.susfsEnabled(this)) {
                             refreshDetails();

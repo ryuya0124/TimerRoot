@@ -17,14 +17,24 @@
 
 APK は **[リリース一覧](https://github.com/ryuya0124/TimerRoot/releases)** から入手できます。Galaxy S26 Ultra で使う場合は、端末情報の型番とビルド番号が上記と一致することを確認してください。
 
-1. 対応する **KernelSU または KernelSU-Next のマネージャー**と **Shizuku** をインストールします。対応するマネージャーの版はアプリの設定画面に表示されます。初期選択は KernelSU-Next · UAPI 7 です。S26 Ultra の専用経路では、Nextのリリース版（`33355`、UAPI 5）とCI版（`33763–33764`、UAPI 7）を選べます。spoofed版のランダムなパッケージ名も署名で識別します。専用経路のバックエンドは同梱されており、DFRootのインストールは不要です。
+1. 対応する **KernelSU または KernelSU-Next のマネージャー**と **Shizuku** をインストールします。対応するマネージャーの版はアプリの設定画面に表示されます。S26 Ultra の専用経路では、KernelSU-Nextは[v3.5.0以上](https://github.com/KernelSU-Next/KernelSU-Next/releases/tag/v3.5.0)（`33808`以上、UAPI 7）だけを選べます。旧版は拒否し、旧ドライバーもAPKに同梱しません。spoofed版のランダムなパッケージ名も署名で識別し、通常版と両方ある場合は画面で選んだ方を使用します。専用経路のバックエンドは同梱されており、DFRootのインストールは不要です。spoofed版3.5.0での一時rootはS26 Ultra実機で確認済みです。将来版の互換性は未検証です。
 2. Shizuku を起動し、Galaxy TimerRoot からの使用を許可します。
 3. アプリのホーム画面で端末の状態を確認し、**「一時 root を開始」**を押します。必要な準備と対応確認は実行前に行われます。
 4. 成功後はホーム画面で KernelSU の状態を確認します。アプリから root 権限を使う機能には、マネージャーで Galaxy TimerRoot への Superuser 許可が必要です。
 
+### アプリ版とKernelSU-Nextの対応
+
+| Galaxy TimerRoot | 入手先 | 対応するKernelSU-Nextマネージャー | 同梱ドライバー |
+| --- | --- | --- | --- |
+| [0.61.21](https://github.com/ryuya0124/TimerRoot/releases/tag/v0.61.21) | GitHub公開版 | v3.5.0以上（33808以上、UAPI 7） | 33808 |
+| [0.61.11〜0.61.16](https://github.com/ryuya0124/TimerRoot/releases) | GitHub公開版 | v3.4.2（33355、UAPI 5）／v3.4.2 CI（33763–33764、UAPI 7） | 33390／33763 |
+| [0.61.0〜0.61.2](https://github.com/ryuya0124/TimerRoot/releases) | GitHub公開版 | v3.4.2 CI（33763–33764、UAPI 7） | 33763 |
+
+旧版のAPKはGitHubの[リリース一覧](https://github.com/ryuya0124/TimerRoot/releases)から取得できます。0.61.17〜0.61.20は公開リリースではなく実機検証用のローカル版です。上の表はS26 Ultra専用経路の対応範囲で、他機種のSamsungモードには適用されません。
+
 ### S26 Ultra以外のGalaxyで試す
 
-現在のAPKにはSamsung向けの機種・ファーム別プロファイルが85件入っています。[対応機種一覧](docs/supported-devices.md#samsung)で型番とビルドを確認してください。S26 Ultra `SM-S948Q / S948QOPS1BZK6` の実機確認済み経路はそのまま維持し、それ以外はプロファイルを使うSamsungモードで試行します。
+現在のAPKにはSamsung向けの機種・ファーム別プロファイルが85件入っています。[対応機種一覧](docs/supported-devices.md#samsung)で型番とビルドを確認してください。S26 Ultra `SM-S948Q / S948QOPS1BZK6` の実機確認済み経路はそのまま維持し、それ以外はプロファイルを使うSamsungモードで試行します。他機種のプロファイル経路は同梱のSamsung版KernelSUマネージャー用で、KernelSU-Next 3.5.0の固定LKMを他機種へ流用する経路ではありません。
 
 Samsungモードには [diabl0w/KernelSUのSamsung版](https://github.com/diabl0w/KernelSU)（マネージャーの版名が `samsung-v` で始まるもの）が必要です。通常版KernelSUやKernelSU-Nextは、この経路のマネージャーとしては選べません。Shizukuを接続してアプリの端末・プロファイル表示を確認すると、一致するプロファイルがない場合は実行前に止まります。
 
@@ -32,7 +42,7 @@ Samsungモードには [diabl0w/KernelSUのSamsung版](https://github.com/diabl0
 
 `SM-S948Q` / `S948QOPS1BZK6` では、SUSFS がオンの場合、root 成功後に自動有効化を試みます。状態はホーム画面で確認できます。v0.61.15 以降は、USB 設定の変更に巻き込まれないよう TimerRoot の保持プロセスを `su` 経由で移します。実機での root 後の安定性はまだ検証中のため、自動有効化の初期値はオフです。調査結果は[実機ログの記録](docs/s948q-bzk6-susfs-incident.md)にまとめています。
 
-SUSFS カードのスイッチは**自動有効化**の設定です。オフでも、root 成功後に「今すぐ有効化」から手動で読み込めます。すでに有効な場合、このボタンは押せません。権限を確認できない場合は、KernelSU マネージャーで Galaxy TimerRoot 本体の Superuser 許可を確認してください。
+旧版向け同梱SUSFSカードのスイッチは**自動有効化**の設定です。オフでも、root 成功後に「今すぐ有効化」から手動で読み込めます。すでに有効な場合、このボタンは押せません。権限を確認できない場合は、KernelSU マネージャーで Galaxy TimerRoot 本体の Superuser 許可を確認してください。Next 3.5.0以降では同梱SUSFSを読み込まず、[SuSFS 2.4.0外部モジュール](https://github.com/inforcqb/susfs4ksu-for-lkm/releases/tag/v2.4.0-r9)の配布ページへ案内します。**外部SuSFSは現在Galaxy S26 Ultra/BZK6でロード失敗（KallRecon `NO_LAYOUT`）を確認しており、不安定です。インストールしても有効化できるとは限りません。**
 
 実行に失敗した場合、**同じ起動中には再試行できません**。端末を通常再起動してから試してください。マネージャーの切り替えにも通常再起動が必要です。Galaxy S26 Ultra / BZK6 の自動 root は停止中で、手動実行のみ対応しています。
 

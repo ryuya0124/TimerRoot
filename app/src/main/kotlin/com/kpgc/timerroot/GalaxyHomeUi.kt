@@ -80,6 +80,7 @@ object GalaxyHomeUi {
         fun susfs(enabled: Boolean)
         fun checkSusfs()
         fun activateSusfs()
+        fun openSusfs()
         fun openManager()
         fun reboot()
         fun advanced()
@@ -99,8 +100,9 @@ object GalaxyHomeUi {
         val galaxyBackend: Boolean = false,
         val managerPackage: String = GalaxyBackendPolicy.NEXT,
         val nextSummary: String = "",
-        val next5Summary: String = "",
+        val spoofedSummary: String = "",
         val officialSummary: String = "",
+        val externalSusfs: Boolean = false,
         val susfsEnabled: Boolean = false,
         val susfsChecked: Boolean = false,
         val susfsActive: Boolean = false,
@@ -146,8 +148,9 @@ object GalaxyHomeUi {
         galaxyBackend: Boolean,
         managerPackage: String,
         nextSummary: String,
-        next5Summary: String,
+        spoofedSummary: String,
         officialSummary: String,
+        externalSusfs: Boolean,
         susfsEnabled: Boolean,
         susfsChecked: Boolean,
         susfsActive: Boolean,
@@ -175,7 +178,8 @@ object GalaxyHomeUi {
     ) {
         snapshot = Snapshot(title, subtitle, log.takeLast(8_000), log.length > 8_000, samsung,
             connected, profileReady, buildPending, autoRoot, galaxyBackend,
-            managerPackage, nextSummary, next5Summary, officialSummary, susfsEnabled,
+            managerPackage, nextSummary, spoofedSummary, officialSummary,
+            externalSusfs, susfsEnabled,
             susfsChecked, susfsActive, susfsChecking, susfsActivating, ksuActive,
             runInProgress, prepareInProgress,
             runStage, runPhase, runReason, deviceMode, deviceModel, deviceKernel,
@@ -511,7 +515,7 @@ object GalaxyHomeUi {
                         "Installing and checking the binary and profile."))
                 }
             }
-        } else if (s.runPhase == "FAILED" || s.runPhase == "RUNNING") {
+        } else if (!active && (s.runPhase == "FAILED" || s.runPhase == "RUNNING")) {
             ElevatedCard(modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(tr("この起動では再実行できません", "Cannot retry in this boot"),
@@ -617,13 +621,15 @@ object GalaxyHomeUi {
         if (s.galaxyBackend) {
             Text(tr("root マネージャー", "Root manager"),
                 style = MaterialTheme.typography.titleLarge)
-            ManagerChoice("KernelSU-Next · UAPI 7", localizeManagerSummary(s.nextSummary, tr),
+            ManagerChoice("KernelSU-Next · 3.5.0+", localizeManagerSummary(s.nextSummary, tr),
                 s.managerPackage == GalaxyBackendPolicy.NEXT) {
                 actions.manager(GalaxyBackendPolicy.NEXT)
             }
-            ManagerChoice("KernelSU-Next · UAPI 5", localizeManagerSummary(s.next5Summary, tr),
-                s.managerPackage == GalaxyBackendPolicy.NEXT5) {
-                actions.manager(GalaxyBackendPolicy.NEXT5)
+            if (s.spoofedSummary != "Not installed") ManagerChoice(
+                "KernelSU-Next · 3.5.0+ (spoofed)",
+                localizeManagerSummary(s.spoofedSummary, tr),
+                s.managerPackage == GalaxyBackendPolicy.NEXT_SPOOFED) {
+                actions.manager(GalaxyBackendPolicy.NEXT_SPOOFED)
             }
             ManagerChoice("KernelSU", localizeManagerSummary(s.officialSummary, tr),
                 s.managerPackage == GalaxyBackendPolicy.OFFICIAL) {
@@ -632,7 +638,23 @@ object GalaxyHomeUi {
             Text(tr("別のマネージャーへ切り替えるには端末の再起動が必要です。",
                 "A full device reboot is required before switching managers."),
                 style = MaterialTheme.typography.bodySmall)
-            ElevatedCard(modifier = Modifier.fillMaxWidth()) {
+            if (s.externalSusfs) ElevatedCard(modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("SuSFS 2.4.0", style = MaterialTheme.typography.titleMedium)
+                    Text(AdvancedSettingsUi.localize(LocalContext.current,
+                        "For KernelSU-Next 3.5.0 or newer, install the separate SuSFS module in the manager and fully reboot the device.",
+                        "KernelSU-Next 3.5.0以降では別配布のSuSFSモジュールをマネージャーで入れ、端末を通常再起動して反映します。",
+                        "KernelSU-Next 3.5.0 이상은 별도 SuSFS 모듈을 관리자에서 설치하고 기기를 완전히 재부팅해 적용하세요.",
+                        "KernelSU-Next 3.5.0 及更高版本请在管理器中安装独立的 SuSFS 模块，并完整重启设备以生效。",
+                        "KernelSU-Next 3.5.0 及更高版本請在管理器中安裝獨立的 SuSFS 模組，並完整重新啟動裝置以生效。"),
+                        style = MaterialTheme.typography.bodySmall)
+                    FilledTonalButton(onClick = actions::openSusfs) {
+                        Text(AdvancedSettingsUi.localize(LocalContext.current,
+                            "Open SuSFS release", "SuSFS配布ページを開く",
+                            "SuSFS 배포 페이지 열기", "打开 SuSFS 发布页", "開啟 SuSFS 發布頁"))
+                    }
+                }
+            } else ElevatedCard(modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {

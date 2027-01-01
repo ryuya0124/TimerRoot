@@ -9,10 +9,8 @@ import java.security.MessageDigest
 object TimerBackendStaging {
     private const val PREFS = "timerroot"
     private const val DISABLE_MODULES = "disable_modules"
-    private const val NEXT7_HASH =
-        "ba2b3e8ba56911ee1a93c695fd95695d70502ec5b8af325c146de4d10909f74e"
-    private const val NEXT5_HASH =
-        "a0e33f2a6f0710781f40925f3d2fdb16f5e515523242a96c41cd8aca95224425"
+    private const val NEXT350_HASH =
+        "fda7aeee8b3247140191538c35105dea1a151ed232ffd11ede8f03899eae5a78"
     private const val KSU_HASH =
         "ab76887f0e45cf68ed886897950493fad6a131693820eec55f6c58ebc355fe95"
 
@@ -30,9 +28,13 @@ object TimerBackendStaging {
 
     @JvmStatic
     fun prepare(context: Context, variant: String, managerPackage: String): String? = try {
+        val manager = GalaxyBackendPolicy.inspect(context, variant)
+        require(manager.compatible && manager.packageName == managerPackage) {
+            "Selected manager is not compatible with this Galaxy backend"
+        }
         val (asset, hash) = when (variant) {
-            GalaxyBackendPolicy.NEXT5 -> "bzk6/kernelsu-next-uapi5.ksud" to NEXT5_HASH
-            GalaxyBackendPolicy.NEXT -> "bzk6/kernelsu-next.ksud" to NEXT7_HASH
+            GalaxyBackendPolicy.NEXT, GalaxyBackendPolicy.NEXT_SPOOFED ->
+                "samsung/libksud-next-350.so" to NEXT350_HASH
             GalaxyBackendPolicy.OFFICIAL -> "samsung/libksud-kernelsu.so" to KSU_HASH
             else -> throw IllegalArgumentException("Unsupported backend: $variant")
         }
